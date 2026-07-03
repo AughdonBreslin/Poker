@@ -4,3 +4,4 @@
 venv/
 .venv/
 build_lookup.log
+.worktrees/
