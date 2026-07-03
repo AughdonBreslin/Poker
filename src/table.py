@@ -216,9 +216,18 @@ class Table():
     def _returnUncalledExcess(self):
         p0, p1 = self.players
         diff = p0.totalBetThisHand - p1.totalBetThisHand
-        if diff > 0:
+        # Only a genuine raise/bet can produce returnable excess; the forced
+        # blinds themselves differ in size (smallBlind < bigBlind) but that
+        # gap is never "uncalled" -- a walk (fold with no raise) keeps the
+        # whole pot, blinds included. minRaiseTo() guarantees any real raise
+        # pushes a player's total past bigBlind, so gating on that cleanly
+        # tells a raise-driven excess apart from a plain blind-size gap.
+        if diff > 0 and p0.totalBetThisHand > self.bigBlind:
             p0.stackSize += diff
             p0.totalBetThisHand -= diff
+        elif diff < 0 and p1.totalBetThisHand > self.bigBlind:
+            p1.stackSize += -diff
+            p1.totalBetThisHand -= -diff
 
     def resolveShowdown(self) -> dict:
         self._returnUncalledExcess()
