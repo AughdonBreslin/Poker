@@ -131,13 +131,13 @@ would call `applyAction()` in a tight self-play loop).
     transitions starting the following hand.
   - Reconnect/`sit_in` within the window → back to ACTIVE.
   - Timeout → fully removed (LEFT), triggers cash-out.
-- **DISCONNECTED_NOT_IN_HAND** — connection drops while not actively
-  holding a live hand (between hands, or already folded this hand) →
-  immediately LEFT. No grace period.
-- **QUIT** — explicit voluntary leave (`quit`). Auto-folds the current hand
-  if any, immediate full removal.
-- **LEFT** — terminal state, reached via SITTING_OUT timeout,
-  DISCONNECTED_NOT_IN_HAND, or QUIT. Triggers cash-out.
+- **LEFT (immediate)** — triggered identically by an explicit `quit` or by a
+  disconnect that happens while not actively holding a live hand (between
+  hands, or already folded this hand) — both are treated as the same case.
+  Auto-folds the current hand if one is in progress and not yet folded,
+  then immediate full removal. No grace period.
+- **LEFT** — terminal state, reached via SITTING_OUT timeout or LEFT
+  (immediate). Triggers cash-out.
 
 ## Accounts and persistence
 
@@ -146,8 +146,8 @@ would call `applyAction()` in a tight self-play loop).
   this grows beyond a personal two-seat table.
 - `join` carries a `username`. The server looks up or creates the account.
 - **Buy-in:** on join, the requested buy-in is deducted from the account
-  balance into the table stack for that session. Can't buy in for more than
-  the account balance.
+  balance into the table stack for that session. Balances can go negative
+  for now — no cap tied to the account balance.
 - **Cash-out:** on reaching LEFT (quit, sitout timeout, or session-ending
   bust), the current table stack is credited back to the account balance
   and the table stack is zeroed.
