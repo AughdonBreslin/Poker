@@ -1,53 +1,72 @@
 from typing import List
 
 from card import Card
+from player import Player
 from hand import Hand
 from board import Board
 
+
 class Table():
-    def __init__(self, numPlayers : int = 6, buttonPosition : int = 0, hands : List[Hand] = [], board : List[Card] = []):
+    def __init__(self, numPlayers : int = 6, buttonPosition : int = 0, hands : List[Hand] = [], board : List[Card] = [],
+                 startingStack : int = 0, smallBlind : int = 0, bigBlind : int = 0):
         if hands:
             self.numPlayers = len(hands)
         else:
             self.numPlayers = numPlayers
         self.button = buttonPosition
-        self.hands = hands or [Hand([]) for _ in range(self.numPlayers)]
+        self.players : List[Player] = [Player(i, startingStack) for i in range(self.numPlayers)]
+        if hands:
+            for player, hand in zip(self.players, hands):
+                player.hand = hand
         self.board = Board(hands, board)
+
+        self.startingStack = startingStack
+        self.smallBlind = smallBlind
+        self.bigBlind = bigBlind
+        self.handNumber = 0
+        self.street = None
+        self.currentBet = 0
+        self.toAct = None
+        self.lastRaiseSize = bigBlind
 
     def __str__(self):
         playerHands = [f"P{i}'s Hand: {hand}" for i, hand in enumerate(self.hands)]
         return '\n'.join(playerHands + [str(self.board)])
-    
+
     def __len__(self):
         return self.numPlayers
-    
+
+    @property
+    def hands(self) -> List[Hand]:
+        return [player.hand for player in self.players]
+
     def addPlayer(self):
         # TODO: addPlayer
+        self.players.append(Player(self.numPlayers, self.startingStack))
         self.numPlayers += 1
-        self.hands.append(Hand([]))
 
     def removePlayer(self):
         # TODO: removePlayer
         self.numPlayers -= 1
-        self.hands.pop()
+        self.players.pop()
 
     def dealToHands(self):
         curPlayer : int = (self.button + 1) % self.numPlayers
         for _ in range(2*self.numPlayers):
             card : Card = self.board.deck.drawCard()
-            self.hands[curPlayer].append(card)
+            self.players[curPlayer].hand.append(card)
             curPlayer = (curPlayer + 1) % self.numPlayers
 
     def givePlayerHand(self, player : int, hand : Hand):
-        if player > len(self.hands):
+        if player > len(self.players):
             raise UserWarning("Player does not exist.")
-        if self.hands[player] != Hand([]):
+        if self.players[player].hand != Hand([]):
             raise UserWarning("Player already has hand.")
         for card in hand:
             if card not in self.board.deck.drawnCards:
                 raise UserWarning("Card not in deck.")
             self.board.deck.drawnCards.remove(card)
-        self.hands[player] = hand
+        self.players[player].hand = hand
 
     def commenceRound(self):
         self.dealToHands()
@@ -59,19 +78,17 @@ class Table():
         # wait
         self.board.dealToBoard()
         # wait
-    
+
     def simulateRound(self, hands : List[Hand] = None, board : List[Card] = None):
         for i in range(len(hands)):
             self.givePlayerHand(i, hands[i])
-        
+
         self.board.board = board
 
     def reset(self):
         self.board.clearBoard()
-        for hand in self.hands:
-            hand.hand = []
-    
+        for player in self.players:
+            player.hand = Hand([])
+
     def moveButton(self):
         self.button = (1 + self.button) % self.numPlayers
-        
-        
