@@ -214,18 +214,25 @@ class Table():
         return self.street == Street.RIVER and self.isBettingRoundComplete()
 
     def _returnUncalledExcess(self):
+        # Whichever player has put in more chips than the other gets the
+        # unmatched difference refunded before the pot is computed. This is
+        # unconditional: it applies equally whether the excess comes from a
+        # genuine raise, a short stack calling all-in for less than a raw
+        # blind, or the blind-size gap on a walk (nobody ever raises, one
+        # player folds to just the blinds). In every case, the excess chips
+        # were never matched by the opponent, so they were never really "at
+        # risk" and belong back in the contributor's stack. On a walk this
+        # means the reported pot is the matched amount rather than the full
+        # posted total, but the eventual winner's final stack is identical
+        # either way, since a sole winner nets the same total whether the
+        # excess is refunded first or simply awarded as part of an undivided
+        # pot.
         p0, p1 = self.players
         diff = p0.totalBetThisHand - p1.totalBetThisHand
-        # Only a genuine raise/bet can produce returnable excess; the forced
-        # blinds themselves differ in size (smallBlind < bigBlind) but that
-        # gap is never "uncalled" -- a walk (fold with no raise) keeps the
-        # whole pot, blinds included. minRaiseTo() guarantees any real raise
-        # pushes a player's total past bigBlind, so gating on that cleanly
-        # tells a raise-driven excess apart from a plain blind-size gap.
-        if diff > 0 and p0.totalBetThisHand > self.bigBlind:
+        if diff > 0:
             p0.stackSize += diff
             p0.totalBetThisHand -= diff
-        elif diff < 0 and p1.totalBetThisHand > self.bigBlind:
+        elif diff < 0:
             p1.stackSize += -diff
             p1.totalBetThisHand -= -diff
 
