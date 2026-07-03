@@ -289,3 +289,99 @@ class TestTable:
             assert False, "expected ValueError"
         except ValueError:
             pass
+
+    def test_hand_complete_when_one_player_folded(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        table.applyAction(table.button, 'fold')
+        assert table.isHandComplete() is True
+
+    def test_hand_not_complete_mid_streets(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        table.applyAction(table.button, 'call')
+        table.applyAction((table.button + 1) % 2, 'check')
+        assert table.isHandComplete() is False
+
+    def test_hand_complete_after_river_betting_closes(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        button = table.button
+        bb = (button + 1) % 2
+        table.applyAction(button, 'call')
+        table.applyAction(bb, 'check')
+        table.advanceStreet()
+        table.applyAction(table.toAct, 'check')
+        table.applyAction(table.toAct, 'check')
+        table.advanceStreet()
+        table.applyAction(table.toAct, 'check')
+        table.applyAction(table.toAct, 'check')
+        table.advanceStreet()
+        table.applyAction(table.toAct, 'check')
+        table.applyAction(table.toAct, 'check')
+        assert table.isHandComplete() is True
+
+    def test_resolve_showdown_awards_pot_to_sole_remaining_player_on_fold(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        button = table.button
+        bb = (button + 1) % 2
+        table.applyAction(button, 'fold')
+        result = table.resolveShowdown()
+        assert result['winners'] == [bb]
+        assert result['pot'] == 150
+        assert table.players[bb].stackSize == 10050
+        assert table.players[button].stackSize == 9950
+
+    def test_resolve_showdown_returns_uncalled_excess_on_fold(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        button = table.button
+        bb = (button + 1) % 2
+        table.applyAction(button, 'raise', 1000)
+        table.applyAction(bb, 'fold')
+        result = table.resolveShowdown()
+        assert result['pot'] == 200  # both players' matched amounts (100+100 after excess returned)
+        assert table.players[button].stackSize == 10100  # 9000 (after raise) + 900 (excess) + 200 (pot)
+
+    def test_resolve_showdown_returns_uncalled_excess_on_all_in_for_less(self):
+        # Deterministic hands/board (bypassing startNewHand's random deal) so the
+        # winner and every stack size are exactly predictable.
+        table = Table(
+            hands=[Hand('AsAh'), Hand('2c2d')],
+            board=[Card('Kd'), Card('7h'), Card('3s'), Card('9c'), Card('4d')],
+            startingStack=10000, smallBlind=50, bigBlind=100,
+        )
+        table.players[1].stackSize = 300  # short stack
+        table.street = Street.PREFLOP
+        table.lastRaiseSize = table.bigBlind
+        table._postBlinds()
+        table.applyAction(0, 'raise', 2000)
+        table.applyAction(1, 'call')
+        assert table.players[1].stackSize == 0
+        assert table.players[0].totalBetThisHand == 2000
+        result = table.resolveShowdown()
+        assert table.players[0].totalBetThisHand == 300  # excess 1700 returned before payout
+        assert result['winners'] == [0]  # pocket aces beats pocket twos on this board
+        assert result['pot'] == 600
+        assert table.players[0].stackSize == 10300
+        assert table.players[1].stackSize == 0
+
+    def test_resolve_showdown_splits_pot_on_tie(self):
+        # Board itself is a royal flush, so both hole cards are irrelevant and
+        # the two hands are guaranteed to tie exactly.
+        table = Table(
+            hands=[Hand('2c3d'), Hand('4s5c')],
+            board=[Card('Ah'), Card('Kh'), Card('Qh'), Card('Jh'), Card('Th')],
+            startingStack=10000, smallBlind=50, bigBlind=100,
+        )
+        table.street = Street.PREFLOP
+        table.lastRaiseSize = table.bigBlind
+        table._postBlinds()
+        table.applyAction(0, 'call')
+        table.applyAction(1, 'check')
+        result = table.resolveShowdown()
+        assert set(result['winners']) == {0, 1}
+        assert result['pot'] == 200
+        assert table.players[0].stackSize == 10000
+        assert table.players[1].stackSize == 10000
