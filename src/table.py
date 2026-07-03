@@ -160,7 +160,17 @@ class Table():
         elif action == 'call':
             player.commitChips(self.callAmount(seat))
         elif action == 'raise':
-            raise NotImplementedError("raise is implemented in Task 6")
+            opponent = self.players[1 - seat]
+            minTo = self.minRaiseTo(seat)
+            maxTo = self.maxRaiseTo(seat)
+            if amount is None or amount < minTo or amount > maxTo:
+                raise ValueError(f"Raise to {amount} is not legal (min {minTo}, max {maxTo}).")
+            raiseSize = amount - self.currentBet
+            delta = amount - player.betThisStreet
+            player.commitChips(delta)
+            self.lastRaiseSize = max(self.lastRaiseSize, raiseSize)
+            self.currentBet = player.betThisStreet
+            opponent.actedThisStreet = False
 
         player.actedThisStreet = True
         self.toAct = 1 - seat
