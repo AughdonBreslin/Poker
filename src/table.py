@@ -174,3 +174,34 @@ class Table():
 
         player.actedThisStreet = True
         self.toAct = 1 - seat
+
+    def isBettingRoundComplete(self) -> bool:
+        active = [p for p in self.players if not p.folded]
+        if len(active) <= 1:
+            return True
+        contesting = [p for p in active if not p.allIn]
+        if not contesting:
+            return True
+        highestBet = max(p.betThisStreet for p in active)
+        return all(p.actedThisStreet and p.betThisStreet == highestBet for p in contesting)
+
+    def _setFirstToActPostflop(self):
+        for player in self.players:
+            player.resetForStreet()
+        self.currentBet = 0
+        self.lastRaiseSize = self.bigBlind
+        self.toAct = (self.button + 1) % self.numPlayers
+
+    def advanceStreet(self):
+        if self.street == Street.PREFLOP:
+            self.board.dealToBoard(3)
+            self.street = Street.FLOP
+        elif self.street == Street.FLOP:
+            self.board.dealToBoard()
+            self.street = Street.TURN
+        elif self.street == Street.TURN:
+            self.board.dealToBoard()
+            self.street = Street.RIVER
+        else:
+            raise ValueError("Cannot advance past the river.")
+        self._setFirstToActPostflop()

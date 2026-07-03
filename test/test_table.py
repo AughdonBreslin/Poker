@@ -218,3 +218,74 @@ class TestTable:
             pass
         table.applyAction(bb, 'raise', 500)
         assert table.currentBet == 500
+
+    def test_betting_round_not_complete_after_only_sb_calls(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        table.applyAction(table.button, 'call')
+        assert table.isBettingRoundComplete() is False
+
+    def test_betting_round_complete_after_bb_checks_option(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        button = table.button
+        bb = (button + 1) % 2
+        table.applyAction(button, 'call')
+        table.applyAction(bb, 'check')
+        assert table.isBettingRoundComplete() is True
+
+    def test_betting_round_complete_when_one_player_folded(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        table.applyAction(table.button, 'fold')
+        assert table.isBettingRoundComplete() is True
+
+    def test_betting_round_complete_when_all_active_players_all_in(self):
+        table = Table(2, startingStack=250, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        button = table.button
+        bb = (button + 1) % 2
+        table.applyAction(button, 'raise', 250)
+        table.applyAction(bb, 'call')
+        assert table.isBettingRoundComplete() is True
+
+    def test_advance_street_deals_flop_and_resets_first_to_act(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        button = table.button
+        bb = (button + 1) % 2
+        table.applyAction(button, 'call')
+        table.applyAction(bb, 'check')
+        table.advanceStreet()
+        assert table.street == Street.FLOP
+        assert len(table.board.board) == 3
+        assert table.toAct == bb
+        assert table.currentBet == 0
+        assert table.players[button].betThisStreet == 0
+        assert table.players[bb].betThisStreet == 0
+
+    def test_advance_street_turn_then_river_deals_one_card_each(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        table.applyAction(table.button, 'call')
+        table.applyAction((table.button + 1) % 2, 'check')
+        table.advanceStreet()
+        assert len(table.board.board) == 3
+        table.advanceStreet()
+        assert table.street == Street.TURN
+        assert len(table.board.board) == 4
+        table.advanceStreet()
+        assert table.street == Street.RIVER
+        assert len(table.board.board) == 5
+
+    def test_advance_street_past_river_raises(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        table.advanceStreet()
+        table.advanceStreet()
+        table.advanceStreet()
+        try:
+            table.advanceStreet()
+            assert False, "expected ValueError"
+        except ValueError:
+            pass
