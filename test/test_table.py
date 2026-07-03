@@ -155,3 +155,66 @@ class TestTable:
         table.applyAction(button, 'call')
         table.applyAction(bb, 'check')
         assert table.players[bb].actedThisStreet is True
+
+    def test_apply_action_raise_updates_state_and_reopens_opponent(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        button = table.button
+        bb = (button + 1) % 2
+        table.applyAction(button, 'raise', 300)
+        assert table.players[button].betThisStreet == 300
+        assert table.players[button].stackSize == 9700
+        assert table.currentBet == 300
+        assert table.lastRaiseSize == 200  # raised by 200 over the 100 bb
+        assert table.toAct == bb
+        assert table.players[bb].actedThisStreet is False
+
+    def test_apply_action_raise_below_min_raises_value_error(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        button = table.button
+        try:
+            table.applyAction(button, 'raise', 150)  # min raise-to is 200 (100 + 100)
+            assert False, "expected ValueError"
+        except ValueError:
+            pass
+
+    def test_apply_action_raise_above_stack_raises_value_error(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        button = table.button
+        try:
+            table.applyAction(button, 'raise', 20000)
+            assert False, "expected ValueError"
+        except ValueError:
+            pass
+
+    def test_all_in_for_less_caps_raise_minimum(self):
+        table = Table(2, startingStack=250, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        button = table.button
+        table.applyAction(button, 'raise', 250)  # shoves for less than a full min-raise (200 -> would be 300)
+        assert table.players[button].stackSize == 0
+        assert table.players[button].allIn is True
+
+    def test_facing_all_in_only_fold_or_call_legal(self):
+        table = Table(2, startingStack=250, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        button = table.button
+        bb = (button + 1) % 2
+        table.applyAction(button, 'raise', 250)
+        assert table.legalActions(bb) == ['fold', 'call']
+
+    def test_second_raise_must_be_at_least_previous_raise_size(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        button = table.button
+        bb = (button + 1) % 2
+        table.applyAction(button, 'raise', 300)  # raise size 200, currentBet 300
+        try:
+            table.applyAction(bb, 'raise', 450)  # min raise-to is 300 + 200 = 500
+            assert False, "expected ValueError"
+        except ValueError:
+            pass
+        table.applyAction(bb, 'raise', 500)
+        assert table.currentBet == 500
