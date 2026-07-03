@@ -329,17 +329,21 @@ class TestTable:
         table.applyAction(button, 'fold')
         result = table.resolveShowdown()
         assert result['winners'] == [bb]
-        assert result['pot'] == 150
+        assert result['pot'] == 100
         assert table.players[bb].stackSize == 10050
         assert table.players[button].stackSize == 9950
 
-    def test_resolve_showdown_no_excess_returned_on_walk_seat1_folds(self):
+    def test_resolve_showdown_reports_matched_pot_on_walk_seat1_folds(self):
         # Mirror of the walk test above with seats swapped: player 1 is the
         # small blind who folds with no raise ever happening, player 0 is
-        # the big blind. The blind-size gap (50 vs 100) is never "uncalled"
-        # excess -- only a genuine raise is. Confirms the gate in
-        # _returnUncalledExcess (totalBetThisHand > bigBlind) blocks a false
-        # refund on this side too, not just when player 0 is the folder.
+        # the big blind. The blind-size gap (50 vs 100) is uniformly treated
+        # as unmatched excess and refunded by _returnUncalledExcess before
+        # the pot is computed, so the reported pot is the matched amount
+        # (100), not the full posted total (150). Final stacks are
+        # unaffected by this either way, since the sole winner nets the same
+        # total whether the excess is refunded first or awarded as part of
+        # an undivided pot. Confirms the refund applies on this side too,
+        # not just when player 0 is the folder.
         table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100, buttonPosition=1)
         table.startNewHand()
         button = table.button
@@ -347,7 +351,7 @@ class TestTable:
         table.applyAction(button, 'fold')
         result = table.resolveShowdown()
         assert result['winners'] == [bb]
-        assert result['pot'] == 150
+        assert result['pot'] == 100
         assert table.players[bb].stackSize == 10050
         assert table.players[button].stackSize == 9950
 
@@ -409,6 +413,35 @@ class TestTable:
         assert result['pot'] == 600
         assert table.players[1].stackSize == 10300
         assert table.players[0].stackSize == 0
+
+    def test_resolve_showdown_returns_uncalled_excess_on_short_stack_call_vs_raw_blind(self):
+        # Regression test: a short-stacked player who *calls* (not raises)
+        # but can't fully cover the raw big blind must still get an excess
+        # refund to the opponent. Previously _returnUncalledExcess gated
+        # both refund branches on totalBetThisHand > bigBlind to avoid a
+        # false-positive refund on a walk; that gate incorrectly skipped
+        # this case too, since the big blind's own total (100) never
+        # exceeds bigBlind (100) even though a genuine unmatched excess
+        # exists. p0 starts with only 70 total chips (50 SB + 20 more), p1
+        # posts BB=100 and never raises. p0 calls, going all-in for 70
+        # (20 more on top of the 50 SB already posted). p1's un-matched 30
+        # chips should be returned to p1 before the pot is computed.
+        table = Table(
+            hands=[Hand('AsAh'), Hand('2c2d')],
+            board=[Card('Kd'), Card('7h'), Card('3s'), Card('9c'), Card('4d')],
+            startingStack=10000, smallBlind=50, bigBlind=100,
+        )
+        table.players[0].stackSize = 70  # short stack, can't cover the raw BB
+        table.street = Street.PREFLOP
+        table.lastRaiseSize = table.bigBlind
+        table._postBlinds()
+        table.applyAction(0, 'call')  # all-in for 70 total (50 SB + 20 more)
+        result = table.resolveShowdown()
+        # Chip conservation: 140 + 9930 == 70 + 10000 == 10070.
+        assert table.players[0].stackSize == 140
+        assert table.players[1].stackSize == 9930
+        assert result['pot'] == 140
+        assert result['winners'] == [0]  # pocket aces beats pocket twos on this board
 
     def test_resolve_showdown_splits_pot_on_tie(self):
         # Board itself is a royal flush, so both hole cards are irrelevant and
