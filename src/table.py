@@ -120,3 +120,47 @@ class Table():
         self.players[bbSeat].commitChips(self.bigBlind)
         self.currentBet = self.bigBlind
         self.toAct = sbSeat
+
+    def callAmount(self, seat : int) -> int:
+        return self.currentBet - self.players[seat].betThisStreet
+
+    def minRaiseTo(self, seat : int) -> int:
+        player = self.players[seat]
+        return min(self.currentBet + self.lastRaiseSize, player.betThisStreet + player.stackSize)
+
+    def maxRaiseTo(self, seat : int) -> int:
+        player = self.players[seat]
+        return player.betThisStreet + player.stackSize
+
+    def legalActions(self, seat : int) -> List[str]:
+        player = self.players[seat]
+        opponent = self.players[1 - seat]
+        toCall = self.callAmount(seat)
+        actions = ['fold']
+        if toCall == 0:
+            actions.append('check')
+        else:
+            actions.append('call')
+        if not opponent.allIn and player.stackSize > toCall:
+            actions.append('raise')
+        return actions
+
+    def applyAction(self, seat : int, action : str, amount : int = None):
+        if seat != self.toAct:
+            raise ValueError(f"It is not seat {seat}'s turn to act.")
+        if action not in self.legalActions(seat):
+            raise ValueError(f"{action} is not a legal action for seat {seat}.")
+
+        player = self.players[seat]
+
+        if action == 'fold':
+            player.folded = True
+        elif action == 'check':
+            pass
+        elif action == 'call':
+            player.commitChips(self.callAmount(seat))
+        elif action == 'raise':
+            raise NotImplementedError("raise is implemented in Task 6")
+
+        player.actedThisStreet = True
+        self.toAct = 1 - seat

@@ -93,3 +93,65 @@ class TestTable:
         table.startNewHand()
         assert table.players[0].folded is False
         assert len(table.players[0].hand) == 2
+
+    def test_legal_actions_facing_blind_preflop(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        assert table.legalActions(table.button) == ['fold', 'call', 'raise']
+
+    def test_legal_actions_no_bet_to_face(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        table.applyAction(table.button, 'call')
+        bb = (table.button + 1) % 2
+        assert 'check' in table.legalActions(bb)
+        assert 'call' not in table.legalActions(bb)
+
+    def test_call_amount(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        assert table.callAmount(table.button) == 50
+
+    def test_apply_action_out_of_turn_raises(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        bb = (table.button + 1) % 2
+        try:
+            table.applyAction(bb, 'check')
+            assert False, "expected ValueError"
+        except ValueError:
+            pass
+
+    def test_apply_action_illegal_action_raises(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        try:
+            table.applyAction(table.button, 'check')
+            assert False, "expected ValueError"
+        except ValueError:
+            pass
+
+    def test_apply_action_fold(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        table.applyAction(table.button, 'fold')
+        assert table.players[table.button].folded is True
+
+    def test_apply_action_call_matches_bet_and_flips_turn(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        button = table.button
+        bb = (button + 1) % 2
+        table.applyAction(button, 'call')
+        assert table.players[button].stackSize == 9900
+        assert table.players[button].betThisStreet == 100
+        assert table.toAct == bb
+
+    def test_apply_action_check(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        button = table.button
+        bb = (button + 1) % 2
+        table.applyAction(button, 'call')
+        table.applyAction(bb, 'check')
+        assert table.players[bb].actedThisStreet is True
