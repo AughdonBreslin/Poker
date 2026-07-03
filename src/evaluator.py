@@ -3,7 +3,7 @@ from enum import Enum
 from typing import List, Deque, Tuple, Counter
 
 from card import Suit, Rank, Card
-from table import Hand
+from hand import Hand
 
 class Ranking(Enum):
     HIGHCARD = 1
