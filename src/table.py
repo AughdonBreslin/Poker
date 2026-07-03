@@ -1,9 +1,17 @@
 from typing import List
+from enum import Enum
 
 from card import Card
 from player import Player
 from hand import Hand
 from board import Board
+
+
+class Street(Enum):
+    PREFLOP = 0
+    FLOP = 1
+    TURN = 2
+    RIVER = 3
 
 
 class Table():
@@ -92,3 +100,23 @@ class Table():
 
     def moveButton(self):
         self.button = (1 + self.button) % self.numPlayers
+
+    def startNewHand(self):
+        if self.handNumber > 0:
+            self.moveButton()
+        self.handNumber += 1
+        self.board.clearBoard()
+        for player in self.players:
+            player.resetForHand()
+        self.street = Street.PREFLOP
+        self.lastRaiseSize = self.bigBlind
+        self.dealToHands()
+        self._postBlinds()
+
+    def _postBlinds(self):
+        sbSeat = self.button
+        bbSeat = (self.button + 1) % self.numPlayers
+        self.players[sbSeat].commitChips(self.smallBlind)
+        self.players[bbSeat].commitChips(self.bigBlind)
+        self.currentBet = self.bigBlind
+        self.toAct = sbSeat

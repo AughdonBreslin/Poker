@@ -1,6 +1,6 @@
 from card import Card, ACE, KING, QUEEN, JACK, SPADE, HEART, DIAMOND, CLUB
 from hand import Hand
-from table import Table
+from table import Table, Street
 
 
 class TestTable:
@@ -55,3 +55,41 @@ class TestTable:
         table = Table(2)
         assert "P0's Hand" in str(table)
         assert "P1's Hand" in str(table)
+
+    def test_start_new_hand_posts_blinds_and_deals(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        assert len(table.players[0].hand) == 2
+        assert len(table.players[1].hand) == 2
+        assert table.players[0].stackSize == 9950  # button posts SB
+        assert table.players[1].stackSize == 9900  # other seat posts BB
+        assert table.players[0].betThisStreet == 50
+        assert table.players[1].betThisStreet == 100
+
+    def test_start_new_hand_sets_preflop_turn_order(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        assert table.street == Street.PREFLOP
+        assert table.toAct == table.button
+        assert table.currentBet == 100
+        assert table.lastRaiseSize == 100
+
+    def test_start_new_hand_moves_button_on_subsequent_hands(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        firstButton = table.button
+        table.startNewHand()
+        assert table.button == (firstButton + 1) % 2
+
+    def test_start_new_hand_first_call_does_not_move_button(self):
+        table = Table(2, buttonPosition=1, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        assert table.button == 1
+
+    def test_start_new_hand_resets_previous_hand_state(self):
+        table = Table(2, startingStack=10000, smallBlind=50, bigBlind=100)
+        table.startNewHand()
+        table.players[0].folded = True
+        table.startNewHand()
+        assert table.players[0].folded is False
+        assert len(table.players[0].hand) == 2
