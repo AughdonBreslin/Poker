@@ -29,9 +29,17 @@ That code path is untouched by this work.
   `hand: Hand`, `folded: bool`, `allIn: bool`, `betThisStreet: int`,
   `totalBetThisHand: int`.
 - `src/table.py` — extended in place, not replaced.
-  `Table.players: List[Player]` replaces `Table.hands` (`List[Hand]`) as the
-  source of truth — this fixes an existing mismatch where `Player.stackSize`
-  was never actually used anywhere in the codebase.
+  `Table.players: List[Player]` becomes the real source of truth — this
+  fixes an existing mismatch where `Player.stackSize` was never actually
+  used anywhere in the codebase.
+  `Table.hands` becomes a read-only derived property (`[p.hand for p in
+  self.players]`), and the constructor still accepts `hands=` and
+  translates it into `Player` objects internally. This is required, not
+  optional: `src/equity_calculator.py` has 30+ read-only references to
+  `table.hands`, `src/simulator.py` duplicates `poker.py`'s usage, and
+  `test/test_equity_calculator.py` constructs tables via `Table(hands=[...],
+  board=...)`. The derived-property approach means none of those files
+  change at all.
   New state: `pot`, `street`, `currentBet`, `toAct`, `lastRaiseSize`.
   New methods: `startNewHand()`, `applyAction(seat, action, amount=None)`,
   `isBettingRoundComplete()`, `advanceStreet()`, `isHandComplete()`,
@@ -45,8 +53,8 @@ That code path is untouched by this work.
   `Table` rather than a separate `BettingRound` class — heads-up scope
   doesn't justify the extra abstraction; revisit if multi-way pots or
   multiple tables get added later.
-- `src/poker.py` — two-line edit: `table.hands[i].hand` →
-  `table.players[i].hand`. No other changes; it never calls the new betting
+- `src/poker.py` — no changes needed. `table.hands[i].hand` keeps working
+  unmodified through the derived property. It never calls the new betting
   methods, so it never blocks on anything.
 - `Server/protocol.py` (new) — shared JSON-lines message schema used by both
   server and client.
