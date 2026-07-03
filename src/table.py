@@ -5,6 +5,7 @@ from card import Card
 from player import Player
 from hand import Hand
 from board import Board
+import evaluator as ev
 
 
 class Street(Enum):
@@ -205,3 +206,35 @@ class Table():
         else:
             raise ValueError("Cannot advance past the river.")
         self._setFirstToActPostflop()
+
+    def isHandComplete(self) -> bool:
+        active = [p for p in self.players if not p.folded]
+        if len(active) <= 1:
+            return True
+        return self.street == Street.RIVER and self.isBettingRoundComplete()
+
+    def _returnUncalledExcess(self):
+        p0, p1 = self.players
+        diff = p0.totalBetThisHand - p1.totalBetThisHand
+        if diff > 0:
+            p0.stackSize += diff
+            p0.totalBetThisHand -= diff
+
+    def resolveShowdown(self) -> dict:
+        self._returnUncalledExcess()
+        potTotal = sum(p.totalBetThisHand for p in self.players)
+        active = [p for p in self.players if not p.folded]
+
+        if len(active) == 1:
+            winner = active[0]
+            winner.stackSize += potTotal
+            return {'winners': [winner.number], 'pot': potTotal}
+
+        strengths = [ev.determineHandStrength(p.hand.hand, self.board.board) for p in active]
+        best = max(strengths)
+        winners = [p for p, s in zip(active, strengths) if s == best]
+        share = potTotal // len(winners)
+        remainder = potTotal - share * len(winners)
+        for i, winner in enumerate(winners):
+            winner.stackSize += share + (1 if i < remainder else 0)
+        return {'winners': [w.number for w in winners], 'pot': potTotal}
