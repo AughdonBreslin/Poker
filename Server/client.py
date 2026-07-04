@@ -81,7 +81,7 @@ class PokerClient:
         elif verb == 'sitin':
             self.sock.sendall(proto.encode(proto.sit_in()))
         elif verb in self.legal_actions:
-            amount = int(parts[1]) if verb == 'raise' and len(parts) > 1 else None
+            amount = float(parts[1]) if verb == 'raise' and len(parts) > 1 else None
             self.sock.sendall(proto.encode(proto.action(verb, amount)))
         else:
             print(f"Unrecognized command: {' '.join(parts)}")
