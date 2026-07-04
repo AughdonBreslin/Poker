@@ -104,6 +104,9 @@ class PokerServer:
                 seat.username = message['username']
                 self.accounts.buy_in(seat.username, self.stack)
                 self.table.players[seat.index].stackSize = self.stack
+                print(f"Player joined: {seat.username} as seat {seat.index}")
+            else:
+                print(f"Player reconnected: {seat.username} as seat {seat.index}")
             seat.conn = conn
             seat.status = 'ACTIVE'
             seat.deadline = None
