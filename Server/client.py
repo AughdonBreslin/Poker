@@ -118,6 +118,7 @@ class PokerClient:
         print()
         print(f"Street: {message['street']}  Board: {' '.join(message['board']) or '(none)'}  Pot: {message['pot']}")
         print(f"Stacks: P0={message['stacks'][0]} P1={message['stacks'][1]}")
+        print(f"Your hand: {' '.join(message['hole_cards'])}")
 
     def _render_hand_result(self, message):
         print(f"Showdown -- board: {' '.join(message['board'])}")
