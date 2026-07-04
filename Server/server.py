@@ -256,13 +256,12 @@ class PokerServer:
         self._broadcast_state()
 
     def _on_leave(self, seat, reason):
+        if seat.status == 'LEFT':
+            return
         seat.status = 'LEFT'
         player = self.table.players[seat.index]
         if not player.folded and not self.table.isHandComplete():
             player.folded = True
-        if seat.username is not None:
-            self.accounts.cash_out(seat.username, player.stackSize)
-            player.stackSize = 0
         self._notify_opponent(seat, proto.opponent_left(reason))
 
     def _check_bust_or_left(self):
@@ -278,7 +277,7 @@ class PokerServer:
     def _end_session(self, reason):
         finalStacks = [p.stackSize for p in self.table.players]
         for seat in self.seats:
-            if seat.status not in ('LEFT', 'EMPTY') and seat.username is not None:
+            if seat.username is not None:
                 self.accounts.cash_out(seat.username, self.table.players[seat.index].stackSize)
         message = proto.encode(proto.session_end(reason, finalStacks))
         for seat in self.seats:
