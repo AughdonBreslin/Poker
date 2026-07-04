@@ -171,6 +171,12 @@ class PokerServer:
 
     def _pump_until_action_applied(self):
         actingSeat = self.seats[self.table.toAct]
+        # Auto-check: when the acting player can only fold or check (no bet
+        # to face, opponent all-in), skip waiting for input and check through.
+        if self.table.legalActions(self.table.toAct) == ['fold', 'check']:
+            self.table.applyAction(self.table.toAct, 'check')
+            self._broadcast_state()
+            return
         while True:
             timeout = None if actingSeat.deadline is None else max(0, actingSeat.deadline - time.time())
             try:
