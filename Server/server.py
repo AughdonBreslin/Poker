@@ -253,6 +253,12 @@ class PokerServer:
             seat.pending_sit_out = when
 
     def _on_sit_in(self, seat):
+        player = self.table.players[seat.index]
+        if player.stackSize == 0:
+            self.accounts.buy_in(seat.username, self.stack)
+            player.stackSize = self.stack
+            player.totalBetThisHand = 0
+            print(f"Rebuy: {seat.username} buys in for {self.stack}")
         seat.status = 'ACTIVE'
         seat.deadline = None
         seat.pending_sit_out = None
@@ -271,13 +277,13 @@ class PokerServer:
         self._notify_opponent(seat, proto.opponent_left(reason))
 
     def _check_bust_or_left(self):
-        busted = any(p.stackSize == 0 for p in self.table.players)
-        if busted:
-            self._end_session('bust')
-            return True
         if any(s.status == 'LEFT' for s in self.seats):
             self._end_session('opponent_left')
             return True
+        for seat in self.seats:
+            if self.table.players[seat.index].stackSize == 0 and seat.status == 'ACTIVE':
+                print(f"Bust: {seat.username} is out of chips")
+                self._enter_sitout(seat, voluntary=False)
         return False
 
     def _end_session(self, reason):
