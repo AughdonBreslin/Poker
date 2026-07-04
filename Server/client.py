@@ -108,6 +108,9 @@ class PokerClient:
         elif msgType == 'opponent_sitting_out':
             kind = "voluntarily" if message['voluntary'] else "after disconnecting"
             print(f"Opponent is sitting out ({kind}). Table paused for up to {message['time_remaining']}s.")
+        elif msgType == 'sitting_out':
+            reason = "bust" if message['reason'] == 'bust' else 'manual'
+            print(f"You've been sat out ({reason}). Type 'sitin' to rebuy and rejoin.")
         elif msgType == 'opponent_left':
             print(f"Opponent left the table ({message['reason']}).")
         elif msgType == 'session_end':

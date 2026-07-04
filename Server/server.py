@@ -244,6 +244,14 @@ class PokerServer:
         seat.status = 'SITTING_OUT'
         seat.deadline = time.time() + self.sitout_duration
         self._notify_opponent(seat, proto.opponent_sitting_out(self.sitout_duration, voluntary=voluntary))
+        if seat.conn is not None:
+            try:
+                seat.conn.sendall(proto.encode({
+                    'type': 'sitting_out', 'reason': 'bust' if not voluntary else 'manual',
+                    'time_remaining': self.sitout_duration,
+                }))
+            except OSError:
+                pass
 
     def _on_voluntary_sit_out(self, seat, when):
         if when == 'immediately':
