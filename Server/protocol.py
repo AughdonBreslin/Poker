@@ -20,12 +20,13 @@ def welcome(seat: int, token: str, stack: int, sb: int, bb: int) -> dict:
 
 def state(street: str, board: list, pot: int, to_act: int, stacks: list,
           current_bet: int, call_amount: int, legal_actions: list,
-          hole_cards: list = None) -> dict:
+          hole_cards: list = None, bets: list = None) -> dict:
     return {
         "type": "state", "street": street, "board": board, "pot": pot,
         "to_act": to_act, "stacks": stacks, "current_bet": current_bet,
         "call_amount": call_amount, "legal_actions": legal_actions,
         "hole_cards": hole_cards or [],
+        "bets": bets or [0, 0],
     }
 
 

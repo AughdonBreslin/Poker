@@ -310,6 +310,7 @@ class PokerServer:
                 call_amount=self.table.callAmount(toAct) if toAct is not None else 0,
                 legal_actions=self.table.legalActions(toAct) if toAct is not None else [],
                 hole_cards=[str(c) for c in self.table.players[seat.index].hand.hand],
+                bets=[p.betThisStreet for p in self.table.players],
             )
             try:
                 seat.conn.sendall(proto.encode(message))
