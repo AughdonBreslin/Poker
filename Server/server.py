@@ -50,6 +50,7 @@ class PokerServer:
         server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         server_socket.bind((self.host, self.port))
+        self.port = server_socket.getsockname()[1]
         server_socket.listen(5)
         threading.Thread(target=self._accept_loop, args=(server_socket,), daemon=True).start()
         self._run_session()
