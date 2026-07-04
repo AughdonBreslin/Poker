@@ -75,6 +75,8 @@ class PokerClient:
         verb = parts[0]
         if verb == 'quit':
             self.sock.sendall(proto.encode(proto.quit_message()))
+            print("You left the table.")
+            sys.exit(0)
         elif verb == 'sitout':
             when = parts[1] if len(parts) > 1 else 'immediately'
             self.sock.sendall(proto.encode(proto.sit_out(when)))
