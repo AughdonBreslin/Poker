@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 
 import protocol as proto
 
-TOKEN_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.session_token.json')
+TOKEN_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 class PokerClient:
@@ -22,16 +22,20 @@ class PokerClient:
         self.legal_actions = []
         self.call_amount = 0
 
+    def _token_path(self):
+        return os.path.join(TOKEN_DIR, f'.session_token.{self.username}.json')
+
     def _load_token(self):
-        if os.path.exists(TOKEN_FILE):
-            with open(TOKEN_FILE) as f:
+        path = self._token_path()
+        if os.path.exists(path):
+            with open(path) as f:
                 data = json.load(f)
             if data.get('host') == self.host and data.get('port') == self.port:
                 return data.get('token')
         return None
 
     def _save_token(self, token):
-        with open(TOKEN_FILE, 'w') as f:
+        with open(self._token_path(), 'w') as f:
             json.dump({'host': self.host, 'port': self.port, 'token': token}, f)
 
     def connect(self):

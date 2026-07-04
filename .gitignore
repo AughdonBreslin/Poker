@@ -6,4 +6,4 @@ venv/
 build_lookup.log
 .worktrees/
 data/
-Server/.session_token.json
+Server/.session_token.*
