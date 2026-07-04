@@ -116,7 +116,9 @@ class PokerClient:
 
     def _render_state(self, message):
         print()
+        bets = message['bets']
         print(f"Street: {message['street']}  Board: {' '.join(message['board']) or '(none)'}  Pot: {message['pot']}")
+        print(f"Bets this street: P0={bets[0]} P1={bets[1]}")
         print(f"Stacks: P0={message['stacks'][0]} P1={message['stacks'][1]}")
         print(f"Your hand: {' '.join(message['hole_cards'])}")
 
