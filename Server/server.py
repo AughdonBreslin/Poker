@@ -95,7 +95,7 @@ class PokerServer:
             token = message.get('token')
             seat = next((s for s in self.seats if token is not None and s.token == token), None)
             if seat is None:
-                seat = next((s for s in self.seats if s.status == 'EMPTY'), None)
+                seat = next((s for s in self.seats if s.status in ('EMPTY', 'LEFT')), None)
                 if seat is None:
                     conn.sendall(proto.encode(proto.error("Table is full.")))
                     conn.close()
@@ -104,7 +104,7 @@ class PokerServer:
                 seat.username = message['username']
                 self.accounts.buy_in(seat.username, self.stack)
                 self.table.players[seat.index].stackSize = self.stack
-                print(f"Player joined: {seat.username} as seat {seat.index}")
+                print(f"Player joined: {seat.username} as seat {seat.index}", flush=True)
             else:
                 print(f"Player reconnected: {seat.username} as seat {seat.index}")
             seat.conn = conn
@@ -132,12 +132,13 @@ class PokerServer:
                 return
 
     def _wait_for_both_active(self) -> bool:
+
         # Also covers the initial bootstrap wait for both seats to join: an
         # EMPTY seat blocks here the same way a SITTING_OUT one does, just
         # with no deadline (waits indefinitely for the first join).
         while not all(s.status == 'ACTIVE' for s in self.seats):
-            if any(s.status == 'LEFT' for s in self.seats):
-                self._end_session('opponent_left')
+            if all(s.status == 'LEFT' for s in self.seats):
+                self._end_session('all_left')
                 return False
             waitingSeat = next((s for s in self.seats if s.status == 'SITTING_OUT'), None)
             timeout = None if waitingSeat is None or waitingSeat.deadline is None \
@@ -277,8 +278,8 @@ class PokerServer:
         self._notify_opponent(seat, proto.opponent_left(reason))
 
     def _check_bust_or_left(self):
-        if any(s.status == 'LEFT' for s in self.seats):
-            self._end_session('opponent_left')
+        if all(s.status == 'LEFT' for s in self.seats):
+            self._end_session('all_left')
             return True
         for seat in self.seats:
             if self.table.players[seat.index].stackSize == 0 and seat.status == 'ACTIVE':
