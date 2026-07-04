@@ -271,6 +271,7 @@ class PokerServer:
     def _on_leave(self, seat, reason):
         if seat.status == 'LEFT':
             return
+        print(f"Player left: {seat.username} as seat {seat.index} ({reason})")
         seat.status = 'LEFT'
         player = self.table.players[seat.index]
         if not player.folded and not self.table.isHandComplete():
