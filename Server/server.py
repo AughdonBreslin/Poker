@@ -107,6 +107,10 @@ class PokerServer:
                 print(f"Player joined: {seat.username} as seat {seat.index}", flush=True)
             else:
                 print(f"Player reconnected: {seat.username} as seat {seat.index}")
+                if self.table.players[seat.index].stackSize == 0:
+                    self.accounts.buy_in(seat.username, self.stack)
+                    self.table.players[seat.index].stackSize = self.stack
+                    print(f"Rebuy: {seat.username} buys in for {self.stack}")
             seat.conn = conn
             seat.status = 'ACTIVE'
             seat.deadline = None
@@ -209,15 +213,14 @@ class PokerServer:
             self._on_sit_in(seat)
         elif msgType == 'action':
             if seatIndex != self.table.toAct:
-                if seat.conn is not None:
-                    seat.conn.sendall(proto.encode(proto.error("It is not your turn.")))
+                self._send(seat, proto.error("It is not your turn."))
                 return False
             try:
                 self.table.applyAction(seatIndex, message['action'], message.get('amount'))
                 self._broadcast_state()
                 return True
             except ValueError as exc:
-                seat.conn.sendall(proto.encode(proto.error(str(exc))))
+                self._send(seat, proto.error(str(exc)))
                 return False
         return False
 
@@ -229,6 +232,8 @@ class PokerServer:
         if playerStillInHand:
             seat.status = 'DISCONNECTED_IN_HAND'
             seat.deadline = time.time() + self.in_hand_timeout
+            print(f"Player disconnected: {seat.username} as seat {seat.index} "
+                  f"(in hand, {self.in_hand_timeout}s to reconnect)")
             self._notify_opponent(seat, proto.opponent_disconnected(self.in_hand_timeout))
         else:
             self._on_leave(seat, reason='disconnected')
@@ -243,15 +248,13 @@ class PokerServer:
     def _enter_sitout(self, seat, voluntary):
         seat.status = 'SITTING_OUT'
         seat.deadline = time.time() + self.sitout_duration
+        print(f"Player sitting out: {seat.username} as seat {seat.index} "
+              f"({'voluntary' if voluntary else 'forced'}, {self.sitout_duration}s to return)")
         self._notify_opponent(seat, proto.opponent_sitting_out(self.sitout_duration, voluntary=voluntary))
-        if seat.conn is not None:
-            try:
-                seat.conn.sendall(proto.encode({
-                    'type': 'sitting_out', 'reason': 'bust' if not voluntary else 'manual',
-                    'time_remaining': self.sitout_duration,
-                }))
-            except OSError:
-                pass
+        self._send(seat, {
+            'type': 'sitting_out', 'reason': 'bust' if not voluntary else 'manual',
+            'time_remaining': self.sitout_duration,
+        })
 
     def _on_voluntary_sit_out(self, seat, when):
         if when == 'immediately':
@@ -271,7 +274,6 @@ class PokerServer:
         seat.status = 'ACTIVE'
         seat.deadline = None
         seat.pending_sit_out = None
-        self._broadcast_state()
 
     def _on_reconnect(self, seat):
         self._broadcast_state()
@@ -301,21 +303,20 @@ class PokerServer:
         for seat in self.seats:
             if seat.username is not None:
                 self.accounts.cash_out(seat.username, self.table.players[seat.index].stackSize)
-        message = proto.encode(proto.session_end(reason, finalStacks))
+        message = proto.session_end(reason, finalStacks)
         for seat in self.seats:
-            if seat.conn is not None:
-                try:
-                    seat.conn.sendall(message)
-                except OSError:
-                    pass
+            self._send(seat, message)
 
     def _notify_opponent(self, seat, message):
-        opponent = self.seats[1 - seat.index]
-        if opponent.conn is not None:
-            try:
-                opponent.conn.sendall(proto.encode(message))
-            except OSError:
-                pass
+        self._send(self.seats[1 - seat.index], message)
+
+    def _send(self, seat, message):
+        if seat.conn is None:
+            return
+        try:
+            seat.conn.sendall(proto.encode(message))
+        except OSError:
+            pass
 
     def _broadcast_state(self):
         for seat in self.seats:
@@ -334,10 +335,7 @@ class PokerServer:
                 hole_cards=[str(c) for c in self.table.players[seat.index].hand.hand],
                 bets=[p.betThisStreet for p in self.table.players],
             )
-            try:
-                seat.conn.sendall(proto.encode(message))
-            except OSError:
-                pass
+            self._send(seat, message)
 
     def _log_and_broadcast_result(self, result):
         record = {
@@ -349,16 +347,12 @@ class PokerServer:
             'stacks': [p.stackSize for p in self.table.players],
         }
         self.hand_log.log_hand(record)
-        message = proto.encode(proto.hand_result(
+        message = proto.hand_result(
             board=record['board'], hole_cards=record['hole_cards'],
             winners=result['winners'], pot=result['pot'], stacks=record['stacks'],
-        ))
+        )
         for seat in self.seats:
-            if seat.conn is not None:
-                try:
-                    seat.conn.sendall(message)
-                except OSError:
-                    pass
+            self._send(seat, message)
 
 
 def main():
