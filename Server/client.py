@@ -56,15 +56,29 @@ class PokerClient:
             if not chunk:
                 raise ConnectionError("Server closed the connection.")
             self.buffer += chunk
+        return self._pop_message()
+
+    def _pop_message(self):
         line, self.buffer = self.buffer.split(b"\n", 1)
         return proto.decode(line)
+
+    def _handle_readable_socket(self):
+        # A single socket-readable wakeup can carry several messages
+        # coalesced into one recv() (e.g. state broadcasts for an all-in
+        # runout followed by hand_result and sitting_out, all sent with no
+        # real decision point in between). Drain every complete message
+        # already in the buffer, not just the first, or a later one sits
+        # unprocessed until unrelated future bytes happen to arrive.
+        self._handle_message(self._read_message())
+        while b"\n" in self.buffer:
+            self._handle_message(self._pop_message())
 
     def run(self):
         self.connect()
         while True:
             readable, _, _ = select.select([self.sock, sys.stdin], [], [])
             if self.sock in readable:
-                self._handle_message(self._read_message())
+                self._handle_readable_socket()
             if sys.stdin in readable:
                 self._handle_stdin_line(sys.stdin.readline())
 
