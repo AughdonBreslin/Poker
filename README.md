@@ -24,10 +24,8 @@ docs/       Design specs and implementation plans.
 Requires Python 3.10+. Install dependencies:
 
 ```
-pip install treys pandas pytest
+pip install -r requirements.txt
 ```
-
-(`requirements.txt` is currently a placeholder and doesn't pin these yet.)
 
 ## Running the tests
 
