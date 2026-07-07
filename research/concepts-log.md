@@ -27,3 +27,23 @@ whole-game-regret approaches could handle.
 
 **Grounded in:** `papers.md` row "Regret Minimization in Games with
 Incomplete Information" (Zinkevich, Johanson, Bowling, Piccione, 2007).
+
+## 2026-07-06 — "Multi-Nodal Regret Minimization" (not found)
+
+**Concept:** "Multi-Nodal Regret Minimization" (user query, ahead of solver
+scaffolding work).
+
+**Explanation:** Two WebSearch passes (one narrowed to poker/CFR, one bare
+phrase search) found no paper, framework, or author using this exact name.
+It is not a recognized term in the CFR/regret-minimization literature
+surveyed so far. It's possible the user means the well-established idea
+that CFR decomposes whole-game regret into per-information-set ("node")
+regret minimizers running independently and summing to convergence — see
+the `counterfactual regret` entry above, which is precisely that mechanism
+under its actual name — but that is a guess about intent, not a confirmed
+match, and shouldn't be presented as a citation for "Multi-Nodal Regret
+Minimization" itself. No row added to `papers.md`: there is nothing here
+to verify or cite yet.
+
+**Grounded in:** nothing — this entry records a negative result (no source
+found), not a grounded explanation.
