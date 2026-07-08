@@ -109,3 +109,57 @@ entry said so explicitly. This entry ends it: it's a concrete structural
 decision (three-stage `solver/cfr/` ordering, a named-and-justified
 `solver/deep/` target, explicit non-targets) grounded in six papers.
 Project is not stalled as of this run.
+
+## 2026-07-07 — insert a predictive-RM+ speed stage into `solver/cfr/`
+
+**Decision:** revise the `solver/cfr/` build order from the 2026-07-06 entry
+to insert a fourth stage between `cfr_plus.py` and `mccfr.py`:
+
+1. `vanilla.py` — unchanged (Zinkevich et al. 2007, `papers.md`).
+2. `cfr_plus.py` — unchanged (Tammelin 2014, `papers.md`): plain RM+
+   (regret floored at zero) plus iteration weighting.
+3. **New:** `predictive_cfr_plus.py` — predictive RM+ (Farina, Kroer,
+   Sandholm 2020, `papers.md`). This is not a new algorithm family, it's a
+   refinement of stage 2's own regret-matching rule: Farina et al. show RM
+   and RM+ are what you get from running FTRL/OMD to select the halfspace
+   forced in the underlying Blackwell approachability game (Blackwell
+   1956, `papers.md`), and that applying the *predictive* variant of
+   FTRL/OMD to that same connection gives predictive RM+, which converges
+   up to two-plus orders of magnitude faster than CFR+/DCFR/LCFR on most
+   poker benchmarks. Verification for this stage is a speed comparison, not
+   a correctness re-check: confirm `predictive_cfr_plus.py` reaches the
+   same Kuhn/Leduc equilibrium as `cfr_plus.py` (already-established
+   correctness carries over, since it's the same RM+ family under a
+   predictive online-learning wrapper) in meaningfully fewer iterations.
+4. `mccfr.py` — unchanged in content, renumbered from stage 3 to stage 4
+   (Lanctot et al. 2009, `papers.md`).
+
+**Why it's inserted here rather than elsewhere:** predictive RM+ and MCCFR
+improve two independent things — convergence rate per iteration versus cost
+per iteration (sampling) — so they're kept as separate, individually
+verifiable stages rather than combined into one. Ordering the speed
+refinement (stage 3) before the sampling refinement (stage 4) keeps the
+project's established discipline of changing one variable at a time on
+Kuhn/Leduc before introducing the next, and matches the actual dependency:
+`solver/deep/`'s SD-CFR target (from the 2026-07-06 entry) is unaffected by
+this insertion either way, so no other part of the scaffold changes.
+
+**Carried forward:** survey-log's 2026-07-07 entry flagged two open
+threads. (1) DCFR and LCFR — named in the Farina et al. paper as baselines
+predictive RM+ beats, but neither is yet indexed in `papers.md`; this does
+not block the decision above (predictive RM+ vs. plain CFR+ is already
+well-grounded), but a future survey pass should still index them for a
+complete picture of what's being compared against. (2) The paper explaining
+and normal-form-background concept entries (2026-07-07) carry no actionable
+thread of their own — both were direct answers to user questions, not
+open research gaps.
+
+**Stall check:** the 3 entries immediately before this one (2026-07-07
+concept: full paper explanation; 2026-07-07 concept: normal-form
+background; 2026-07-07 survey: Blackwell approachability) were all
+survey/explain-type activity with zero scaffold decisions among them —
+by the letter of the check, that is a stall, even though the prior
+scaffold entry was only one day earlier: three more log entries
+accumulated after it without another scaffold pass. This entry ends that
+window with a concrete structural change (a new, specifically-placed
+`solver/cfr/` stage). Project is not stalled as of this run.
