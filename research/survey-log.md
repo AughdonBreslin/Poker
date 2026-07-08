@@ -98,3 +98,115 @@ entries in that window. **This is a stall by the letter of the check**:
 three straight survey/explain-type runs with no scaffold decision advancing
 since 2026-07-05. Next action should be `research-scaffold`, not another
 survey — there is no unread paper left queued to justify another sweep.
+
+## 2026-07-07 — Blackwell's approachability theorem
+
+Covered on user request: the game-theoretic foundation underneath regret
+matching itself, prompted by working through the Zinkevich et al. 2007
+paper's proof machinery.
+
+Papers added this run (both WebFetched; both verified against the raw PDF
+text directly rather than trusting the fetch tool's own summary, since it
+could not render either PDF's text and a prior run this project already
+caught two summarizer misattributions on unrelated papers):
+
+- Blackwell 1956 — "An Analog of the Minimax Theorem for Vector Payoffs":
+  the original approachability result. A set S is approachable if a player
+  has a strategy guaranteeing the running average vector payoff converges
+  (probability approaching 1) to within any epsilon of S. This is the
+  theorem regret matching is built on top of.
+- Farina, Kroer, Sandholm 2020 — connects RM/RM+ (the regret-matching
+  algorithms CFR actually uses) directly to Blackwell approachability via
+  FTRL/OMD, and shows predictive RM+ with CFR converges up to two-plus
+  orders of magnitude faster than CFR+/DCFR/LCFR on most poker benchmarks.
+
+Not yet covered (next action): DCFR (Discounted CFR) and LCFR are both
+named as baselines the Farina et al. paper beats, but neither is yet
+indexed in `papers.md` — they're the natural next survey target if the
+project wants the full picture of what predictive RM+ is being compared
+against. Predictive RM+ itself is also not yet reflected in the
+`solver/cfr/` scaffold sequence (vanilla -> CFR+ -> MCCFR) — that sequence
+predates this run's discovery that predictive RM+ beats CFR+ by orders of
+magnitude, so the next `research-scaffold` run should decide whether to
+insert it.
+
+Stall check: the last 3 entries before this one (2026-07-07 scaffold entry,
+and two 2026-07-07 concept entries explaining the Zinkevich paper and
+normal-form background) include one real scaffold decision, so this isn't
+a stall by the letter of the check. But note for next time: this entry
+itself is another survey/explain-type run layered on top of that same
+scaffold entry without a new scaffold pass yet — worth folding the
+predictive-RM+ next-action above into scaffolding sooner rather than
+letting more survey/explain activity stack up first.
+
+## 2026-07-07 — the Zinkevich et al. 2007 full technical report (TR07-14)
+
+Covered on user request: the NeurIPS 2007 paper (already indexed) explicitly
+defers the proofs of Theorem 3 and Theorem 4 to "the technical report [9]" —
+tracked that report down.
+
+Paper added this run: **unverified — abstract/metadata only**, not a full
+verification. Title ("Regret Minimization in Games with Incomplete
+Information"), authors (Bowling, Johanson, Zinkevich, Piccione), TR number
+(TR07-14), and DOI (10.7939/R3Q23R282) are all confirmed, consistently,
+across three independent University of Alberta institutional-repository
+metadata pages. But the repository's own PDF bitstream link 404s — checked
+through several redirect chains via WebFetch and independently via a direct
+`curl` with a browser user-agent, same result both ways. This reads as a
+genuine dead link from a repository platform migration (era.library.ualberta.ca
+-> ualberta.scholaris.ca), not a paywall or bot-block. No claim is made
+about the report's actual proof/pseudocode content, since it was never
+actually read — only its existence and bibliographic metadata are
+confirmed.
+
+Not yet covered (next action): find a working mirror of TR07-14 (e.g. a
+citing paper's appendix, a course's hosted copy, or Wayback Machine capture
+of the pre-migration era.library.ualberta.ca URL) if the actual proof of
+Theorem 4 / pseudocode is needed later. Not urgent: the scaffold's
+`solver/cfr/vanilla.py` plan already treats Theorem 4's *result* (self-play
+with the Equation-8 update converges to a Nash equilibrium) as established
+via the conference paper and this project's own `research-explain` walk-
+through — only the proof mechanics are missing, not the result being relied
+upon.
+
+Stall check: the last 3 entries before this one (2026-07-07 scaffold:
+insert predictive-RM+ stage; 2026-07-07 survey: Blackwell approachability;
+2026-07-07 concept: normal-form background) include one real scaffold
+decision, so this isn't a stall by the letter of the check.
+
+## 2026-07-07 — CFR training-loop pseudocode (closing the vanilla.py implementation gap)
+
+Covered on user request, following a readiness check for `solver/cfr/
+vanilla.py`: the previous entry found the Zinkevich et al. 2007 technical
+report (TR07-14) unreachable, leaving the full CFR training loop (as
+opposed to just the regret-matching update rule) ungrounded in any fetched
+source. This run closes that gap with a different paper.
+
+Paper added this run (WebFetched; verified directly against the raw PDF
+text, consistent with this project's practice after prior fetch-tool
+misattributions):
+
+- Neller & Lanctot 2013 — "An Introduction to Counterfactual Regret
+  Minimization": a tutorial paper (not the original research, but written
+  specifically to teach CFR from scratch) containing **Algorithm 1**, full
+  pseudocode for the CFR training loop — recursive tree traversal computing
+  counterfactual value per information set, per-player reach probabilities,
+  regret accumulation across iterations, and average-strategy computation
+  — plus a complete worked example solving **Kuhn poker specifically**
+  (Section 3.4, with reference Java code), which is exactly this project's
+  chosen first toy game.
+
+Not yet covered (next action): none specific to `vanilla.py` readiness —
+this was the last identified gap. A general next survey target remains
+open from two entries ago: DCFR and LCFR, named as baselines in the Farina
+et al. 2020 paper but not yet indexed.
+
+Stall check: the last 3 entries before this one (2026-07-07 survey: TR07-14
+dead link; 2026-07-07 scaffold: insert predictive-RM+ stage; 2026-07-07
+survey: Blackwell approachability) include one scaffold decision, so this
+isn't a stall by the letter of the check. Practical note: with this run,
+`solver/cfr/vanilla.py`'s implementation basis (regret-matching update +
+full training-loop pseudocode + Kuhn poker worked example) is now fully
+grounded in fetched, verified sources — nothing outstanding blocks starting
+that file.
+
