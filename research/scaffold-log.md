@@ -163,3 +163,51 @@ scaffold entry was only one day earlier: three more log entries
 accumulated after it without another scaffold pass. This entry ends that
 window with a concrete structural change (a new, specifically-placed
 `solver/cfr/` stage). Project is not stalled as of this run.
+
+## 2026-07-29: stage 1 implemented: `solver/games/kuhn.py` + `solver/cfr/vanilla.py`
+
+**Decision:** no layout change from the 2026-07-07 entry. This entry
+records that the first two build-order items in that plan (Kuhn poker's
+game tree and vanilla, chance-sampled, CFR) are now implemented and
+verified, closing the gap between the scaffold's plan and actual code for
+the first time since the project started.
+
+`solver/games/kuhn.py` implements the extensive-form tree exactly as
+scoped: `current_player`, `is_terminal`, `legal_actions`, `payoff` (all
+five terminal histories: `pp`, `pbp`, `pbb`, `bp`, `bb`), and `deal`.
+`solver/cfr/vanilla.py` implements Algorithm 1 from Neller & Lanctot 2013
+(`papers.md`): regret matching (`get_strategy`), the recursive
+counterfactual-regret tree walk (`cfr`), and the training loop (`train`)
+that deals a fresh random hand each iteration and accumulates regret and
+average strategy per information set.
+
+Built test-first throughout (`test/test_kuhn.py`, `test/test_vanilla_cfr.py`).
+Verification followed the 2026-07-05 entry's stated plan of hand-checking the
+converged strategy against Kuhn poker's known closed-form equilibrium,
+using three independent, high-confidence properties rather than the
+mixed-strategy equilibrium's exact probabilities (those depend on a free
+parameter alpha and weren't worth trusting from memory over a verified
+source): average game value to player 0 converges to the textbook -1/18
+(observed -0.0511 after 50,000 iterations, seeded, tolerance 0.01); the
+worst card (J) converges to never calling a bet, and the best card (K) to
+always calling a bet, both of which follow from strict/weak dominance
+independent of alpha and were observed converging to within 0.0003 of
+their limiting 0/1 values.
+
+**Carried forward:** the 2026-07-07 entry's build order continues
+unchanged. Next is `cfr_plus.py` (Tammelin 2014's regret floor and
+iteration weighting), verified by confirming faster convergence than
+`vanilla.py` on the same Kuhn setup rather than by re-deriving correctness.
+The DCFR/LCFR indexing gap (open since 2026-07-07) remains open and
+non-blocking. Leduc hold'em (`solver/games/leduc.py`) remains the
+next-game target once all four `solver/cfr/` stages are verified on Kuhn,
+per the 2026-07-05 entry's rationale.
+
+**Stall check:** checking survey-log and scaffold-log jointly, the
+last 3 entries before this one (2026-07-07 CFR pseudocode survey;
+2026-07-07 TR07-14 dead-link survey; 2026-07-07 predictive-RM+ scaffold
+entry) had one scaffold decision among them, so this wasn't a stall by the
+letter of the check even before this entry. This entry itself is the
+strongest possible non-stall signal available: the plan turned into
+running, tested code for the first time. Project is not stalled as of
+this run.

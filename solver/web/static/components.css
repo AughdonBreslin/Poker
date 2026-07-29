@@ -1,0 +1,63 @@
+/* styles/components.css - shared components (scoped under .ui). Subset of
+   ~/Visualization's components.css: just what this project's pages use. */
+
+.ui .callout {
+  border-left: 2px solid var(--co, var(--accent));
+  padding: 2px 0 2px 16px;
+  margin: 0 0 var(--sp-4);
+}
+.ui .callout .callout-label {
+  font: 600 10.5px/1 var(--font-sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--co-label, var(--accent-link));
+}
+.ui .callout .callout-body {
+  font: 400 13.5px/1.6 var(--font-sans);
+  color: var(--text-body);
+  max-width: 66ch;
+  margin-top: 6px;
+}
+
+.ui .data-table { border-collapse: collapse; width: 100%; max-width: 460px; margin: 0 0 var(--sp-5); }
+.ui .data-table th {
+  font: 600 10px/1 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  text-align: right;
+  padding: 0 0 11px;
+  border-bottom: 1px solid var(--hairline-strong);
+}
+.ui .data-table th:first-child { text-align: left; }
+.ui .data-table td {
+  font: 400 13px/1 var(--font-sans);
+  color: var(--text-2);
+  text-align: right;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.ui .data-table td:first-child { text-align: left; color: var(--text-2); font-weight: 500; font-family: var(--font-mono); }
+.ui .data-table td.num { font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
+.ui .data-table th + th, .ui .data-table td + td { padding-left: 26px; }
+.ui .data-table tr:last-child td { border-bottom: 0; }
+
+.ui .btn {
+  font: 500 13px/1 var(--font-sans);
+  color: var(--accent);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--accent);
+  padding: 6px 1px;
+  cursor: pointer;
+}
+.ui .btn.secondary { color: var(--text-2); border-bottom-color: var(--hairline-strong); }
+.ui .btn:hover { color: var(--accent-link); }
+.ui .btn.secondary:hover { color: var(--text-2); }
+.ui .btn:disabled { color: var(--text-muted); border-bottom-color: var(--hairline); cursor: default; }
+.ui .btn:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
+
+.ui .site-footer { margin-top: 30px; padding-top: 18px; border-top: 1px solid var(--hairline); display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.ui .site-footer .credit { font: 400 12px/1 var(--font-sans); color: var(--text-muted); }
+.ui .site-footer .credit a { color: inherit; border-bottom: 0; }
+.ui .site-footer .credit a:hover { color: var(--text); text-decoration: underline; }

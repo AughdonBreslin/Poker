@@ -1,0 +1,102 @@
+/* styles/system.css - base styling, scoped under .ui. Trimmed from ~/Visualization's
+   system.css to what this project's pages actually use. */
+
+.ui {
+  background: var(--bg);
+  color: var(--text-body);
+  font-family: var(--font-sans);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
+}
+.ui .container {
+  max-width: var(--container-default);
+  margin: 0 auto;
+  padding: var(--sp-5);
+}
+
+.ui h1 {
+  font-weight: 600;
+  font-size: var(--h1-size);
+  line-height: var(--h1-lh);
+  letter-spacing: var(--h1-track);
+  color: var(--text);
+  text-wrap: balance;
+  margin: 0 0 var(--sp-3);
+}
+.ui h2 {
+  font-weight: 600;
+  font-size: var(--h2-size);
+  line-height: var(--h2-lh);
+  letter-spacing: var(--h2-track);
+  color: #ededf0;
+  text-wrap: balance;
+  margin: var(--sp-6) 0 var(--sp-2);
+}
+.ui h3 {
+  font-weight: 600;
+  font-size: var(--h3-size);
+  line-height: var(--h3-lh);
+  color: var(--text-2);
+  margin: 0 0 var(--sp-2);
+}
+.ui p {
+  font-weight: 400;
+  font-size: var(--body-size);
+  line-height: var(--body-lh);
+  color: var(--text-body);
+  max-width: 74ch;
+  text-wrap: pretty;
+  margin: 0 0 var(--sp-4);
+}
+.ui .page-head { margin-bottom: var(--sp-5); }
+.ui .lede {
+  font-size: var(--lede-size);
+  line-height: var(--lede-lh);
+  color: var(--text-body);
+  max-width: 62ch;
+}
+.ui .rule { border: 0; height: 1px; background: var(--hairline); margin: var(--sp-6) 0; }
+
+.ui .eyebrow {
+  display: block;
+  font: 600 11px/1 var(--font-mono);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: var(--sp-3);
+}
+.ui .caption {
+  font: 400 12px/1.45 var(--font-sans);
+  color: var(--text-muted);
+}
+
+.ui a {
+  color: var(--accent-link);
+  text-decoration: none;
+  border-bottom: var(--link-ul) solid rgba(var(--accent-rgb), 0.45);
+}
+.ui a:hover { color: var(--accent-link); border-bottom: 1px solid rgba(var(--accent-rgb), 0.55); }
+
+.ui code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  color: var(--accent-link);
+  background: rgba(var(--accent-rgb), 0.10);
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+}
+
+.ui .readout {
+  font: 500 13px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.ui .readout b { color: var(--accent); font-weight: 600; }
+
+.ui ::selection { background: var(--accent-muted); color: #fff; }
+.ui :focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui * { transition: none !important; animation: none !important; }
+}

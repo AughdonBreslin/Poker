@@ -1,0 +1,42 @@
+/* styles/tokens.css - design tokens, adapted from ~/Visualization's design system
+   (same author's dark-graphite explainer sites) for this project's local pages. */
+
+:root {
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  --bg: #0c0c0d;
+  --text: #fafafa;
+  --text-2: #cfd1d8;
+  --text-body: #8b8d96;
+  --text-muted: #5d5f68;
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.22);
+  --surface: rgba(255, 255, 255, 0.04);
+  --surface-border: rgba(255, 255, 255, 0.06);
+
+  --accent: #6b7cff;
+  --accent-rgb: 107, 124, 255;
+  --accent-muted: rgba(var(--accent-rgb), 0.14);
+  --accent-link: #9aa6ff;
+  --link-ul: 0px;
+  --focus-ring: 2px solid rgba(var(--accent-rgb), 0.60);
+
+  --radius-xs: 3px; --radius-sm: 6px; --radius-md: 8px; --radius-lg: 10px; --radius-pill: 999px;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
+  --dur-hover: 140ms; --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --container-default: 900px;
+
+  --h1-size: 33px; --h1-lh: 1.1; --h1-track: -0.025em;
+  --h2-size: 19px; --h2-lh: 1.25; --h2-track: -0.014em;
+  --h3-size: 15px; --h3-lh: 1.35;
+  --body-size: 14.5px; --body-lh: 1.7;
+  --lede-size: 15px; --lede-lh: 1.6;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --hairline: rgba(255, 255, 255, 0.14);
+    --hairline-strong: rgba(255, 255, 255, 0.30);
+  }
+}
