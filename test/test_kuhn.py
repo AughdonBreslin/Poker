@@ -61,3 +61,27 @@ class TestDeal:
         assert len(cards) == 2
         assert cards[0] != cards[1]
         assert set(cards) <= set(CARDS)
+
+
+class TestEquilibriumStrategy:
+    def test_is_unexploitable(self):
+        from solver.cfr.exploitability import exploitability
+        from solver.games.kuhn import EQUILIBRIUM_STRATEGY
+
+        assert exploitability(EQUILIBRIUM_STRATEGY) == pytest.approx(0.0, abs=1e-9)
+
+    def test_game_value_to_the_first_to_act_player_is_known_equilibrium_value(self):
+        from solver.games.kuhn import EQUILIBRIUM_STRATEGY
+
+        def value(cards, history):
+            if is_terminal(history):
+                return payoff(cards, history)
+            player = current_player(history)
+            strategy = EQUILIBRIUM_STRATEGY[cards[player] + history]
+            return sum(strategy[i] * value(cards, history + a) for i, a in enumerate(ACTIONS))
+
+        import itertools
+
+        deals = list(itertools.permutations(CARDS, 2))
+        avg_value = sum(value(list(cards), "") for cards in deals) / len(deals)
+        assert avg_value == pytest.approx(-1 / 18)

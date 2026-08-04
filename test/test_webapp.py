@@ -5,7 +5,7 @@ import pytest
 from solver.games.kuhn import current_player
 from solver.webapp import KuhnSession
 
-UNIFORM_STRATEGY = {}  # empty avg_strategy -> KuhnSession must fall back to uniform bot play
+UNIFORM_STRATEGY = {"vanilla": {}, "cfr_plus": {}}  # empty avg_strategy dicts -> uniform bot play
 
 
 class TestNewHand:
@@ -84,6 +84,36 @@ class TestTerminalState:
         assert state["legalActions"] == []
 
 
+class TestAlgorithmSelection:
+    def test_defaults_to_the_first_algorithm(self):
+        session = KuhnSession(UNIFORM_STRATEGY, random.Random(0))
+        state = session.new_hand()
+        assert state["algorithm"] == "vanilla"
+
+    def test_set_algorithm_switches_which_strategy_the_bot_uses(self):
+        session = KuhnSession(UNIFORM_STRATEGY, random.Random(0))
+        session.new_hand()
+        session.set_algorithm("cfr_plus")
+        assert session.algorithm == "cfr_plus"
+
+    def test_set_algorithm_rejects_an_unknown_name(self):
+        session = KuhnSession(UNIFORM_STRATEGY, random.Random(0))
+        with pytest.raises(ValueError):
+            session.set_algorithm("nonexistent")
+
+    def test_set_algorithm_clears_any_hand_in_progress(self):
+        rng = random.Random(0)
+        session = KuhnSession(UNIFORM_STRATEGY, rng)
+        state = session.new_hand()
+        while state["humanSeat"] != 0:
+            state = session.new_hand()
+
+        session.set_algorithm("cfr_plus")
+
+        with pytest.raises(ValueError):
+            session.act("p")
+
+
 class TestRunningTotal:
     def test_starts_at_zero(self):
         session = KuhnSession(UNIFORM_STRATEGY, random.Random(0))
@@ -116,3 +146,33 @@ class TestRunningTotal:
 
         state = session.new_hand()
         assert state["runningTotal"] == total_after_first_hand
+
+
+class TestRunningTotalIsPerAlgorithm:
+    def test_switching_algorithm_starts_that_algorithm_s_total_at_zero(self):
+        rng = random.Random(0)
+        session = KuhnSession(UNIFORM_STRATEGY, rng)
+        state = session.new_hand()
+        while not state["terminal"]:
+            state = session.act("p")
+
+        session.set_algorithm("cfr_plus")
+
+        assert session.running_totals["cfr_plus"] == 0
+
+    def test_switching_back_restores_the_earlier_algorithm_s_own_total(self):
+        rng = random.Random(0)
+        session = KuhnSession(UNIFORM_STRATEGY, rng)
+        state = session.new_hand()
+        while not state["terminal"]:
+            state = session.act("p")
+        vanilla_total = state["runningTotal"]
+
+        session.set_algorithm("cfr_plus")
+        state = session.new_hand()
+        while not state["terminal"]:
+            state = session.act("p")
+
+        session.set_algorithm("vanilla")
+
+        assert session.running_totals["vanilla"] == vanilla_total

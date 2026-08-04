@@ -42,3 +42,31 @@ def payoff(cards, history):
 
 def deal(rng):
     return tuple(rng.sample(CARDS, 2))
+
+
+# Kuhn's 1950 closed-form Nash equilibrium: a one-parameter family for the
+# first-to-act player (alpha in [0, 1/3], the probability of bluff-betting a
+# Jack), with a unique strategy for the second-to-act player. Formula
+# confirmed via Wikipedia's Kuhn poker article, since Kuhn 1950 itself has no
+# located free full text (research/papers.md). alpha = 1/6 is chosen here as
+# a representative interior point rather than a boundary (alpha = 0 would
+# never bet a King either, since 3*alpha = 0 too). Independently verified
+# below (not just cited): test/test_kuhn.py checks this strategy has zero
+# exploitability and a game value of exactly -1/18 to the first-to-act
+# player, using solver/cfr/exploitability.py rather than trusting the
+# formula alone.
+_ALPHA = 1 / 6
+EQUILIBRIUM_STRATEGY = {
+    "J": [1 - _ALPHA, _ALPHA],
+    "Q": [1.0, 0.0],
+    "K": [1 - 3 * _ALPHA, 3 * _ALPHA],
+    "Jp": [2 / 3, 1 / 3],
+    "Qp": [1.0, 0.0],
+    "Kp": [0.0, 1.0],
+    "Jb": [1.0, 0.0],
+    "Qb": [2 / 3, 1 / 3],
+    "Kb": [0.0, 1.0],
+    "Jpb": [1.0, 0.0],
+    "Qpb": [0.5, 0.5],
+    "Kpb": [0.0, 1.0],
+}
