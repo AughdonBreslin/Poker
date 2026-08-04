@@ -42,3 +42,21 @@ class TestTrainOnKuhnPoker:
         # calling weakly dominates folding.
         assert avg_strategy["Kpb"][1] > 0.98
         assert avg_strategy["Kb"][1] > 0.98
+
+
+class TestNodeCounter:
+    def test_counts_every_node_of_the_full_kuhn_tree_each_iteration(self):
+        # Vanilla CFR fully explores both players' actions every iteration
+        # for whichever hand chance dealt, so the node count per iteration
+        # is fixed, not random: root, "p", "pp", "pb", "pbp", "pbb", "b",
+        # "bp", "bb" is exactly the whole Kuhn tree for one deal, 9 nodes.
+        counter = [0]
+        train(iterations=37, rng=random.Random(0), node_counter=counter)
+        assert counter[0] == 9 * 37
+
+    def test_is_a_no_op_when_not_provided(self):
+        # The counter is opt-in and must not change training behavior.
+        avg_value_a, avg_strategy_a = train(iterations=500, rng=random.Random(0))
+        avg_value_b, avg_strategy_b = train(iterations=500, rng=random.Random(0), node_counter=[0])
+        assert avg_value_a == avg_value_b
+        assert avg_strategy_a == avg_strategy_b

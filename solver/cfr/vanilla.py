@@ -21,7 +21,10 @@ def get_strategy(regret_sum):
     return [r / total for r in positive_regrets]
 
 
-def cfr(cards, history, p0, p1, regret_sum, strategy_sum):
+def cfr(cards, history, p0, p1, regret_sum, strategy_sum, node_counter=None):
+    if node_counter is not None:
+        node_counter[0] += 1
+
     player = current_player(history)
 
     if is_terminal(history):
@@ -41,9 +44,9 @@ def cfr(cards, history, p0, p1, regret_sum, strategy_sum):
     for i, action in enumerate(ACTIONS):
         next_history = history + action
         if player == 0:
-            action_utils[i] = -cfr(cards, next_history, p0 * strategy[i], p1, regret_sum, strategy_sum)
+            action_utils[i] = -cfr(cards, next_history, p0 * strategy[i], p1, regret_sum, strategy_sum, node_counter)
         else:
-            action_utils[i] = -cfr(cards, next_history, p0, p1 * strategy[i], regret_sum, strategy_sum)
+            action_utils[i] = -cfr(cards, next_history, p0, p1 * strategy[i], regret_sum, strategy_sum, node_counter)
 
     node_util = sum(strategy[i] * action_utils[i] for i in range(len(ACTIONS)))
 
@@ -54,7 +57,7 @@ def cfr(cards, history, p0, p1, regret_sum, strategy_sum):
     return node_util
 
 
-def train(iterations, rng=None):
+def train(iterations, rng=None, node_counter=None):
     if rng is None:
         rng = random.Random()
 
@@ -64,7 +67,7 @@ def train(iterations, rng=None):
 
     for _ in range(iterations):
         cards = deal(rng)
-        total_util += cfr(cards, "", 1.0, 1.0, regret_sum, strategy_sum)
+        total_util += cfr(cards, "", 1.0, 1.0, regret_sum, strategy_sum, node_counter)
 
     avg_game_value = total_util / iterations
     avg_strategy = {info_set: get_strategy(counts) for info_set, counts in strategy_sum.items()}
