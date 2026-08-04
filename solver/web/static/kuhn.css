@@ -1,0 +1,249 @@
+/* styles/kuhn.css - page-specific styling for the Kuhn poker vanilla-CFR page.
+   Deliberately its own visual character (warm gold accent, felt table, playing
+   cards, loud action colors) rather than a straight reskin of the shared
+   tokens, so future method pages are each free to look distinct too. */
+
+.kuhn-page {
+  --accent: #e8b23d;
+  --accent-rgb: 232, 178, 61;
+  --accent-link: #f2c869;
+  --passive: #1f9fb3;
+  --aggressive: #ef5b4f;
+}
+
+/* Wider than the shared 900px default: the three strategy tiers want to sit
+   side by side on a wide window rather than stack. */
+.kuhn-page .container { max-width: 1080px; }
+
+.kuhn-page .back-link { display: inline-block; font: 500 12px/1 var(--font-mono); color: var(--text-muted); margin-bottom: var(--sp-5); }
+.kuhn-page .back-link:hover { color: var(--accent-link); border-bottom: 0; }
+
+/* Notation key: what the history letters p/b mean, and how to read an
+   info-set label (card + history). */
+.kuhn-page .notation-key {
+  display: flex; flex-wrap: wrap; gap: 8px 26px;
+  margin: 0 0 var(--sp-4);
+  font: 400 12.5px/1.5 var(--font-sans);
+  color: var(--text-body);
+}
+.kuhn-page .notation-key code { margin-right: 2px; }
+
+/* Algorithm tabs: switch which trained strategy (and which bot) is shown. */
+.kuhn-page .algo-tabs { display: flex; gap: 24px; margin: 0 0 var(--sp-4); border-bottom: 1px solid var(--hairline); }
+.kuhn-page .tab-btn {
+  font: 600 12.5px/1 var(--font-sans);
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 0 0 10px;
+  cursor: pointer;
+}
+.kuhn-page .tab-btn:hover { color: var(--text-2); }
+.kuhn-page .tab-btn.is-active { color: var(--text); border-bottom-color: var(--accent); }
+.kuhn-page .tab-btn:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+
+/* Compact copy of the same tabs, next to the table so the opponent can be
+   switched without scrolling back up to Trained strategy. */
+.kuhn-page .play-algo-switch { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 var(--sp-4); }
+.kuhn-page .play-algo-switch-label { font: 500 11px/1 var(--font-sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.kuhn-page .algo-tabs-compact { border-bottom: 0; gap: 8px; }
+.kuhn-page .algo-tabs-compact .tab-btn {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  padding: 5px 14px;
+}
+.kuhn-page .algo-tabs-compact .tab-btn.is-active { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.12); }
+
+.kuhn-page .algo-explainer { margin: 0 0 var(--sp-3); }
+.kuhn-page .algo-explainer p { max-width: 74ch; }
+.kuhn-page .algo-explainer h3 { margin-top: var(--sp-5); }
+.kuhn-page .algo-explainer h3:first-child { margin-top: 0; }
+.kuhn-page .algo-explainer .codeblock {
+  max-width: 100%;
+  margin: 0 0 var(--sp-4);
+  font: 500 12.5px/1.7 var(--font-mono);
+  color: var(--text-2);
+  background: #060607;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  overflow-x: auto;
+}
+.kuhn-page .algo-explainer .codeblock code { color: inherit; background: none; padding: 0; }
+
+/* Strategy: one calm meter per info set (a "single ratio against a limit"
+   read as a ring), grouped into the three decision tiers of the game tree,
+   each tier its own quiet panel rather than one dense wall of color. */
+.kuhn-page .meter-legend { display: flex; gap: 22px; margin: 0 0 var(--sp-5); font: 500 11.5px/1 var(--font-sans); color: var(--text-2); }
+.kuhn-page .meter-legend .legend-item { display: inline-flex; align-items: center; gap: 7px; }
+.kuhn-page .meter-legend .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.kuhn-page .meter-legend .swatch.fill { background: var(--meter-fill); }
+.kuhn-page .meter-legend .swatch.track { background: var(--meter-track); }
+
+.kuhn-page {
+  --meter-fill: #c9974a;
+  --meter-track: rgba(255, 255, 255, 0.10);
+  --panel-bg: #131316;
+}
+
+.kuhn-page .tier-row { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin: 0 0 var(--sp-6); align-items: stretch; }
+.kuhn-page .strategy-tier { background: var(--panel-bg); border: 1px solid var(--surface-border); border-radius: var(--radius-lg); padding: var(--sp-5); flex: 1 1 260px; }
+.kuhn-page .tier-title { font: 600 11px/1 var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); margin: 0 0 var(--sp-4); }
+.kuhn-page .tier-subgroup + .tier-subgroup { margin-top: var(--sp-4); }
+.kuhn-page .subgroup-label { font: 500 11.5px/1 var(--font-sans); color: var(--text-body); margin: 0 0 var(--sp-3); }
+.kuhn-page .tier-note { font: 400 11.5px/1.5 var(--font-sans); color: var(--text-muted); margin: var(--sp-4) 0 0; }
+
+.kuhn-page .meter-grid { display: flex; gap: var(--sp-5); flex-wrap: wrap; }
+.kuhn-page .meter-item { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+.kuhn-page .meter-item .meter-label { font: 600 11px/1 var(--font-mono); color: var(--text-2); }
+.kuhn-page .meter-item .meter-alpha { font: 500 11px/1 var(--font-mono); color: var(--text-muted); }
+.kuhn-page .meter {
+  width: 58px; height: 58px; border-radius: 50%;
+  background: conic-gradient(var(--meter-fill) calc(var(--pct) * 1%), var(--meter-track) 0);
+  display: flex; align-items: center; justify-content: center;
+}
+.kuhn-page .meter-hole {
+  width: 40px; height: 40px; border-radius: 50%;
+  background: var(--panel-bg);
+  display: flex; align-items: center; justify-content: center;
+  font: 600 10px/1 var(--font-mono); color: var(--text-2);
+}
+
+/* Play area: a felt "table" frame around two card slots, the hand log, and
+   the action buttons. */
+.kuhn-page .table-felt {
+  background: radial-gradient(120% 140% at 50% 15%, #17362b 0%, #0d201a 60%, #081712 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-lg);
+  padding: var(--sp-6) var(--sp-5);
+  box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.45);
+}
+
+/* Cards and action buttons on the left (cards above buttons), the log and
+   running total on the right, so the felt uses width instead of height.
+   Wraps to a stack on narrow windows. */
+.kuhn-page .table-layout { display: flex; flex-wrap: wrap; gap: var(--sp-6); align-items: center; justify-content: center; }
+.kuhn-page .table-left { display: flex; flex-direction: column; align-items: center; }
+.kuhn-page .table-right { flex: 0 1 300px; min-width: 260px; }
+
+.kuhn-page .cards-row { display: flex; gap: 34px; justify-content: center; flex-shrink: 0; }
+.kuhn-page .card-slot { display: flex; flex-direction: column; align-items: center; gap: 9px; }
+.kuhn-page .card-slot .card-slot-label { font: 600 10px/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255, 255, 255, 0.45); }
+
+/* Dealer button: marks whoever is second to act this hand. */
+.kuhn-page .dealer-button {
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  background: #f4efe2;
+  color: #17181c;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+  font: 700 11px/1 var(--font-mono);
+  align-items: center;
+  justify-content: center;
+}
+
+.kuhn-page .card-face {
+  box-sizing: border-box;
+  width: 74px; height: 102px;
+  border-radius: 9px;
+  background: #f4efe2;
+  color: #17181c;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  box-shadow: 0 10px 22px -8px rgba(0, 0, 0, 0.65);
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: 8px 9px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+.kuhn-page .card-face .corner { font-size: 15px; line-height: 1; }
+.kuhn-page .card-face .corner.br { align-self: flex-end; transform: rotate(180deg); }
+.kuhn-page .card-face .pip { font-size: 32px; text-align: center; }
+.kuhn-page .card-face.rank-J .pip,
+.kuhn-page .card-face.rank-J .corner { color: #2f6f4e; }
+.kuhn-page .card-face.rank-Q .pip,
+.kuhn-page .card-face.rank-Q .corner { color: #2c4f9e; }
+.kuhn-page .card-face.rank-K .pip,
+.kuhn-page .card-face.rank-K .corner { color: #a3312a; }
+
+.kuhn-page .card-back {
+  box-sizing: border-box;
+  width: 74px; height: 102px;
+  border-radius: 9px;
+  background: repeating-linear-gradient(45deg, #16324f, #16324f 6px, #1e4269 6px, #1e4269 12px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 10px 22px -8px rgba(0, 0, 0, 0.65);
+}
+
+@keyframes cardPop {
+  from { transform: scale(0.85); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.kuhn-page .card-pop { animation: cardPop 0.35s ease-out; }
+
+.kuhn-page .play-log {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  white-space: pre-line;
+  color: #dfe3e6;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-md);
+  padding: var(--sp-4);
+  min-height: 4.5em;
+}
+.kuhn-page .play-result { font: 700 13.5px/1 var(--font-sans); color: var(--accent-link); margin-top: var(--sp-3); min-height: 1em; }
+
+/* Running total across hands. */
+.kuhn-page .chip-tally { margin-top: var(--sp-4); }
+.kuhn-page .chip-total { font: 700 15px/1.2 var(--font-mono); color: var(--text-2); }
+.kuhn-page .chip-total .chip-total-label { display: block; font: 500 10px/1 var(--font-sans); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
+.kuhn-page .chip-total.up { color: #6fdba0; }
+.kuhn-page .chip-total.down { color: #f0958c; }
+
+/* Loud action buttons: filled, pill-shaped, colored by the same
+   passive/aggressive pair as the strategy chart. */
+.kuhn-page .play-controls { margin-top: var(--sp-5); display: flex; gap: var(--sp-4); flex-wrap: wrap; }
+.kuhn-page .btn-loud {
+  font: 700 14px/1 var(--font-sans);
+  padding: 13px 24px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: #0c0c0d;
+  cursor: pointer;
+  box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.6);
+  transition: transform var(--dur-hover) var(--ease-out), filter var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover) var(--ease-out);
+}
+.kuhn-page .btn-loud:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.08); }
+.kuhn-page .btn-loud:active:not(:disabled) { transform: translateY(0); }
+.kuhn-page .btn-loud:disabled { opacity: 0.32; cursor: default; box-shadow: none; }
+.kuhn-page .btn-loud:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
+.kuhn-page .btn-deal { background: var(--accent); }
+.kuhn-page .btn-passive { background: var(--passive); }
+.kuhn-page .btn-aggressive { background: var(--aggressive); color: #fff; }
+
+/* Convergence chart: exploitability vs. iterations, one line per algorithm. */
+.kuhn-page .chart-legend { display: flex; gap: 22px; margin: 0 0 var(--sp-4); font: 500 11.5px/1 var(--font-sans); color: var(--text-2); }
+.kuhn-page .chart-legend .legend-item { display: inline-flex; align-items: center; gap: 7px; }
+.kuhn-page .chart-legend .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.kuhn-page .chart-frame {
+  background: var(--panel-bg);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-lg);
+  padding: var(--sp-4);
+  margin: 0 0 var(--sp-6);
+}
+.kuhn-page .convergence-svg { width: 100%; height: auto; overflow: visible; }
+.kuhn-page .chart-gridline { stroke: var(--hairline); stroke-width: 1; }
+.kuhn-page .chart-axis-label { font: 500 10.5px/1 var(--font-mono); fill: var(--text-muted); }
+.kuhn-page .chart-axis-title { font: 500 10.5px/1 var(--font-sans); fill: var(--text-body); }
+.kuhn-page .chart-line { fill: none; stroke-width: 2; }
+.kuhn-page .chart-point { stroke: var(--panel-bg); stroke-width: 1.5; }
+.kuhn-page .chart-line-label { font: 600 11px/1 var(--font-sans); }
+
+.kuhn-page .refs { list-style: none; padding: 0; margin: 0; }
+.kuhn-page .refs li { padding: 10px 0; border-top: 1px solid var(--hairline); font-size: 13px; color: var(--text-body); }
+.kuhn-page .refs li:last-child { border-bottom: 1px solid var(--hairline); }
+.kuhn-page .refs .ref-title { color: var(--text-2); font-weight: 500; }
+.kuhn-page .refs .ref-meta { display: block; color: var(--text-muted); margin-top: 2px; }
