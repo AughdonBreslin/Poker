@@ -1,13 +1,21 @@
 """Cross-algorithm verification on Leduc hold'em.
 
 Kuhn poker has a closed-form equilibrium to check against (test_kuhn.py).
-Leduc does not, and no reference constant is invented here to stand in for
-one. What replaces it is agreement: four separately implemented algorithms,
-two of which differ in how they traverse the tree, converging on the same
-game value and comparable exploitability. Any one of them alone would prove
-nothing about the others.
+Leduc has no closed form, but it does have a published exact value, solved
+by sequence-form linear programming, so there are two independent checks
+here rather than one.
 
-Every number asserted below was read off the runs recorded in
+The first is agreement: four separately implemented algorithms, two of
+which differ in how they traverse the tree, converging on the same game
+value and comparable exploitability. Any one of them alone would prove
+nothing about the others, and agreement alone could still mean four
+implementations sharing one wrong assumption.
+
+The second closes that hole. The published value is external to this
+project entirely, so matching it cannot be an artifact of any choice made
+here.
+
+Every other number asserted below was read off the runs recorded in
 research/scaffold-log.md rather than chosen in advance.
 """
 
@@ -79,8 +87,32 @@ class TestTheAlgorithmsAgree:
                         assert probabilities[actions.index("f")] < 0.15, (name, info)
 
     def test_the_game_value_is_worse_for_the_player_who_acts_first(self, trained):
-        # Every run agrees the value is negative to player 0. Recorded as an
-        # observation about this game rather than a citation: no published
-        # Leduc value was consulted.
         for name, strategy in trained.items():
             assert profile_value(leduc, strategy) < 0.0, name
+
+
+# The expected winnings of the first player under any exact Nash equilibrium
+# of two-player Leduc, obtained by sequence-form linear programming and
+# quoted in Lanctot et al. 2017 (research/papers.md). External to this
+# project, so agreeing with it cannot be an artifact of anything decided
+# here.
+PUBLISHED_GAME_VALUE = -0.085606424078
+
+
+class TestAgreementWithThePublishedValue:
+    def test_within_the_bound_exploitability_puts_on_the_gap(self, trained):
+        # Both the equilibrium value and the value of a strategy pair lie
+        # between that pair's two best-response values, and those bracket a
+        # range of exactly NashConv, which is twice what exploitability()
+        # returns. So the gap cannot exceed that, whatever the training
+        # budget, and this assertion needs no tolerance of its own.
+        for name, strategy in trained.items():
+            gap = abs(profile_value(leduc, strategy) - PUBLISHED_GAME_VALUE)
+            assert gap <= 2 * exploitability(leduc, strategy), name
+
+    def test_within_the_observed_gap_at_this_budget(self, trained):
+        # Tighter than the bound above, so it catches a regression the bound
+        # would sit through. Observed across all four algorithms at 20k
+        # iterations: 0.004 to 0.012. At 200k a single run closed to 0.0035.
+        for name, strategy in trained.items():
+            assert abs(profile_value(leduc, strategy) - PUBLISHED_GAME_VALUE) < 0.03, name
