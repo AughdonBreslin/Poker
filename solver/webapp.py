@@ -986,16 +986,16 @@ def main():
     vanilla_value, vanilla_strategy = train_vanilla(kuhn, TRAINING_ITERATIONS, rng=random.Random())
 
     print(f"Training CFR+ on Kuhn poker ({TRAINING_ITERATIONS} iterations)...")
-    cfr_plus_value, cfr_plus_strategy = train_cfr_plus(TRAINING_ITERATIONS, rng=random.Random())
+    cfr_plus_value, cfr_plus_strategy = train_cfr_plus(kuhn, TRAINING_ITERATIONS, rng=random.Random())
 
     print(f"Training predictive RM+ on Kuhn poker ({TRAINING_ITERATIONS} iterations)...")
-    predictive_value, predictive_strategy = train_predictive(TRAINING_ITERATIONS, rng=random.Random())
+    predictive_value, predictive_strategy = train_predictive(kuhn, TRAINING_ITERATIONS, rng=random.Random())
 
     print("Computing convergence curves (exploitability vs. iterations, averaged across seeds)...")
     series_by_algo = {
         "vanilla": compute_convergence_series(partial(train_vanilla, kuhn), CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
-        "cfr_plus": compute_convergence_series(train_cfr_plus, CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
-        "predictive": compute_convergence_series(train_predictive, CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
+        "cfr_plus": compute_convergence_series(partial(train_cfr_plus, kuhn), CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
+        "predictive": compute_convergence_series(partial(train_predictive, kuhn), CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
     }
 
     kuhn_page_html = KUHN_PAGE_TEMPLATE.format(

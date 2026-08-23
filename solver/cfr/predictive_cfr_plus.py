@@ -44,47 +44,48 @@ resulting many-seed comparison this motivated.
 import random
 
 from solver.cfr.vanilla import get_strategy
-from solver.games.kuhn import ACTIONS, current_player, deal, is_terminal, payoff
 
 
-def predictive_cfr_plus(cards, history, p0, p1, iteration, regret_sum, strategy_sum, predicted_regret, node_counter=None):
+def predictive_cfr_plus(game, cards, history, p0, p1, iteration, regret_sum, strategy_sum, predicted_regret, node_counter=None):
+    """Return the utility of `history` to player 0. See vanilla.cfr on why
+    the sign is applied per node rather than negated on recursion."""
     if node_counter is not None:
         node_counter[0] += 1
 
-    player = current_player(history)
+    if game.is_terminal(history):
+        return game.payoff(cards, history)
 
-    if is_terminal(history):
-        util_to_player0 = payoff(cards, history)
-        return util_to_player0 if player == 0 else -util_to_player0
-
-    info_set = cards[player] + history
-    regrets = regret_sum.setdefault(info_set, [0.0] * len(ACTIONS))
-    prediction = predicted_regret.get(info_set, [0.0] * len(ACTIONS))
-    strategy = get_strategy([regrets[i] + prediction[i] for i in range(len(ACTIONS))])
-    strat_sum = strategy_sum.setdefault(info_set, [0.0] * len(ACTIONS))
+    player = game.current_player(history)
+    actions = game.legal_actions(history)
+    info_set = game.info_set(cards, history)
+    regrets = regret_sum.setdefault(info_set, [0.0] * len(actions))
+    prediction = predicted_regret.get(info_set, [0.0] * len(actions))
+    strategy = get_strategy([regrets[i] + prediction[i] for i in range(len(actions))])
+    strat_sum = strategy_sum.setdefault(info_set, [0.0] * len(actions))
 
     own_reach = p0 if player == 0 else p1
     weight = iteration  # w^T = max(T - d, 0) with d = 0, same as cfr_plus.py
-    for i in range(len(ACTIONS)):
+    for i in range(len(actions)):
         strat_sum[i] += own_reach * strategy[i] * weight
 
-    action_utils = [0.0] * len(ACTIONS)
-    for i, action in enumerate(ACTIONS):
+    action_utils = [0.0] * len(actions)
+    for i, action in enumerate(actions):
         next_history = history + action
         if player == 0:
-            action_utils[i] = -predictive_cfr_plus(
-                cards, next_history, p0 * strategy[i], p1, iteration, regret_sum, strategy_sum, predicted_regret, node_counter
+            action_utils[i] = predictive_cfr_plus(
+                game, cards, next_history, p0 * strategy[i], p1, iteration, regret_sum, strategy_sum, predicted_regret, node_counter
             )
         else:
-            action_utils[i] = -predictive_cfr_plus(
-                cards, next_history, p0, p1 * strategy[i], iteration, regret_sum, strategy_sum, predicted_regret, node_counter
+            action_utils[i] = predictive_cfr_plus(
+                game, cards, next_history, p0, p1 * strategy[i], iteration, regret_sum, strategy_sum, predicted_regret, node_counter
             )
 
-    node_util = sum(strategy[i] * action_utils[i] for i in range(len(ACTIONS)))
+    node_util = sum(strategy[i] * action_utils[i] for i in range(len(actions)))
 
     opponent_reach = p1 if player == 0 else p0
-    this_iteration_regret = [opponent_reach * (action_utils[i] - node_util) for i in range(len(ACTIONS))]
-    for i in range(len(ACTIONS)):
+    sign = 1 if player == 0 else -1
+    this_iteration_regret = [sign * opponent_reach * (action_utils[i] - node_util) for i in range(len(actions))]
+    for i in range(len(actions)):
         regrets[i] = max(regrets[i] + this_iteration_regret[i], 0.0)
 
     predicted_regret[info_set] = this_iteration_regret
@@ -92,7 +93,7 @@ def predictive_cfr_plus(cards, history, p0, p1, iteration, regret_sum, strategy_
     return node_util
 
 
-def train(iterations, rng=None, node_counter=None):
+def train(game, iterations, rng=None, node_counter=None):
     if rng is None:
         rng = random.Random()
 
@@ -102,9 +103,9 @@ def train(iterations, rng=None, node_counter=None):
     total_util = 0.0
 
     for t in range(1, iterations + 1):
-        cards = deal(rng)
+        cards = game.deal(rng)
         total_util += predictive_cfr_plus(
-            cards, "", 1.0, 1.0, t, regret_sum, strategy_sum, predicted_regret, node_counter
+            game, cards, "", 1.0, 1.0, t, regret_sum, strategy_sum, predicted_regret, node_counter
         )
 
     avg_game_value = total_util / iterations

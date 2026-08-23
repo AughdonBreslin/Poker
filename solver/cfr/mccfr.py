@@ -37,48 +37,65 @@ NeurIPS paper itself.
 import random
 
 from solver.cfr.vanilla import get_strategy
-from solver.games.kuhn import ACTIONS, current_player, deal, is_terminal, payoff
 
 
-def external_sampling_cfr(cards, history, traversing_player, rng, regret_sum, strategy_sum, node_counter=None):
+def sample_index(strategy, rng):
+    """Draw one action index from a strategy, using a single rng draw.
+
+    Kuhn's two actions allowed a direct comparison against strategy[0];
+    Leduc's information sets carry two or three legal actions, so the draw
+    walks the cumulative distribution instead. The final clamp only matters
+    when floating-point error leaves the cumulative sum a hair under 1.
+    """
+    threshold = rng.random()
+    cumulative = 0.0
+    for i, probability in enumerate(strategy):
+        cumulative += probability
+        if threshold < cumulative:
+            return i
+    return len(strategy) - 1
+
+
+def external_sampling_cfr(game, cards, history, traversing_player, rng, regret_sum, strategy_sum, node_counter=None):
     if node_counter is not None:
         node_counter[0] += 1
 
-    if is_terminal(history):
-        util_to_player0 = payoff(cards, history)
+    if game.is_terminal(history):
+        util_to_player0 = game.payoff(cards, history)
         return util_to_player0 if traversing_player == 0 else -util_to_player0
 
-    player = current_player(history)
-    info_set = cards[player] + history
-    regrets = regret_sum.setdefault(info_set, [0.0] * len(ACTIONS))
+    player = game.current_player(history)
+    actions = game.legal_actions(history)
+    info_set = game.info_set(cards, history)
+    regrets = regret_sum.setdefault(info_set, [0.0] * len(actions))
     strategy = get_strategy(regrets)
 
     if player == traversing_player:
         # Fully explore the traversing player's own actions (Equation 11):
         # no sampling, and so no importance-weighting correction needed.
-        action_values = [0.0] * len(ACTIONS)
-        for i, action in enumerate(ACTIONS):
+        action_values = [0.0] * len(actions)
+        for i, action in enumerate(actions):
             action_values[i] = external_sampling_cfr(
-                cards, history + action, traversing_player, rng, regret_sum, strategy_sum, node_counter
+                game, cards, history + action, traversing_player, rng, regret_sum, strategy_sum, node_counter
             )
-        node_value = sum(strategy[i] * action_values[i] for i in range(len(ACTIONS)))
-        for i in range(len(ACTIONS)):
+        node_value = sum(strategy[i] * action_values[i] for i in range(len(actions)))
+        for i in range(len(actions)):
             regrets[i] += action_values[i] - node_value
         return node_value
 
     # Opponent's information set: sample a single action from their current
     # regret-matched strategy and follow only that branch.
-    strat_sum = strategy_sum.setdefault(info_set, [0.0] * len(ACTIONS))
-    for i in range(len(ACTIONS)):
+    strat_sum = strategy_sum.setdefault(info_set, [0.0] * len(actions))
+    for i in range(len(actions)):
         strat_sum[i] += strategy[i]
 
-    sampled_index = 0 if rng.random() < strategy[0] else 1
+    sampled = sample_index(strategy, rng)
     return external_sampling_cfr(
-        cards, history + ACTIONS[sampled_index], traversing_player, rng, regret_sum, strategy_sum, node_counter
+        game, cards, history + actions[sampled], traversing_player, rng, regret_sum, strategy_sum, node_counter
     )
 
 
-def train(iterations, rng=None, node_counter=None):
+def train(game, iterations, rng=None, node_counter=None):
     if rng is None:
         rng = random.Random()
 
@@ -87,9 +104,9 @@ def train(iterations, rng=None, node_counter=None):
     total_util = 0.0
 
     for _ in range(iterations):
-        cards = deal(rng)
-        total_util += external_sampling_cfr(cards, "", 0, rng, regret_sum, strategy_sum, node_counter)
-        external_sampling_cfr(cards, "", 1, rng, regret_sum, strategy_sum, node_counter)
+        cards = game.deal(rng)
+        total_util += external_sampling_cfr(game, cards, "", 0, rng, regret_sum, strategy_sum, node_counter)
+        external_sampling_cfr(game, cards, "", 1, rng, regret_sum, strategy_sum, node_counter)
 
     avg_game_value = total_util / iterations
     avg_strategy = {info_set: get_strategy(counts) for info_set, counts in strategy_sum.items()}
