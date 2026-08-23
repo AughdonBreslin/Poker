@@ -126,12 +126,15 @@ _, strategy = train(leduc, iterations=50000, rng=random.Random(0))
 print(exploitability(leduc, strategy), profile_value(leduc, strategy))
 ```
 
-Or run the demo page, which trains the three full-traversal algorithms on
-Kuhn poker at startup and serves a comparison against the closed-form
-equilibrium, plus a hand you can play against any of them:
+Or run the demo site, which trains at startup (a few minutes) and serves two
+pages on http://localhost:8081:
 
 ```
 python solver/webapp.py
 ```
 
-It listens on http://localhost:8081.
+- Kuhn poker: the three full-traversal algorithms compared against the
+  closed-form equilibrium, plus a hand you can play against any of them.
+- Leduc hold'em: all four algorithms, every one of the 288 information sets
+  drawn at once, and the trained game value checked against the published
+  equilibrium value.

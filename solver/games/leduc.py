@@ -139,7 +139,7 @@ def payoff(cards, history):
     return _showdown(cards) * contributions[0]
 
 
-def _with_separator(history):
+def render_history(history):
     """Render a validated history with '/' where the public card is revealed."""
     actions = history.replace("/", "")
     round_history = ""
@@ -157,4 +157,4 @@ def info_set(cards, history):
 
     player = len(round_history) % 2
     visible = cards[player] if round_index == 0 else cards[player] + cards[2]
-    return visible + _with_separator(history)
+    return visible + render_history(history)

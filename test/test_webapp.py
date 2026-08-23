@@ -1,9 +1,21 @@
 import random
+import re
 
 import pytest
 
+from solver.cfr.exploitability import profile_value
+from solver.cfr.vanilla import train as train_leduc
+from solver.games import leduc
 from solver.games.kuhn import current_player
-from solver.webapp import KuhnSession
+from solver.webapp import (
+    LEDUC_ALGORITHMS,
+    LEDUC_PUBLISHED_VALUE,
+    KuhnSession,
+    leduc_betting_contexts,
+    render_leduc_round_one,
+    render_leduc_round_two,
+    render_verification_rows,
+)
 
 UNIFORM_STRATEGY = {"vanilla": {}, "cfr_plus": {}}  # empty avg_strategy dicts -> uniform bot play
 
@@ -176,3 +188,82 @@ class TestRunningTotalIsPerAlgorithm:
         session.set_algorithm("vanilla")
 
         assert session.running_totals["vanilla"] == vanilla_total
+
+
+class TestLeducBettingContexts:
+    def test_six_contexts_in_round_one_and_thirty_in_round_two(self):
+        round_one, round_two = leduc_betting_contexts()
+        assert len(round_one) == 6
+        assert len(round_two) == 30
+
+    def test_round_two_contexts_are_five_continuations_by_six_decisions(self):
+        _, round_two = leduc_betting_contexts()
+        assert sorted({c for c, _, _ in round_two}) == ["cc", "crc", "crrc", "rc", "rrc"]
+        assert sorted({d for _, d, _ in round_two}) == ["", "c", "cr", "crr", "r", "rr"]
+
+    def test_contexts_are_listed_in_tree_order(self):
+        # Reading left to right across the page should follow the betting
+        # down the tree. Ordering by length instead puts "r" before "cr",
+        # which reads as a jump back up it.
+        round_one, _ = leduc_betting_contexts()
+        assert [decision for decision, _ in round_one] == ["", "c", "cr", "crr", "r", "rr"]
+
+
+@pytest.fixture(scope="module")
+def leduc_strategy():
+    _, strategy = train_leduc(leduc, iterations=2000, rng=random.Random(0))
+    return strategy
+
+
+def rendered_cells(html):
+    """(information set, readout) for every cell in a rendered plate."""
+    return re.findall(r'title="([^"]+?) &mdash; ([^"]+)"', html)
+
+
+class TestLeducPlates:
+    def test_round_one_plate_shows_its_eighteen_information_sets(self, leduc_strategy):
+        cells = rendered_cells(render_leduc_round_one(leduc_strategy))
+        info_sets = [info for info, _ in cells]
+        assert len(info_sets) == 18
+        assert len(set(info_sets)) == 18
+        assert not any("/" in info for info in info_sets)
+
+    def test_round_two_plate_shows_its_270_information_sets(self, leduc_strategy):
+        cells = rendered_cells(render_leduc_round_two(leduc_strategy))
+        info_sets = [info for info, _ in cells]
+        assert len(info_sets) == 270
+        assert len(set(info_sets)) == 270
+        assert all("/" in info for info in info_sets)
+
+    def test_together_they_show_the_whole_strategy_and_nothing_else(self, leduc_strategy):
+        # The point of the page: every information set, once each. An earlier
+        # version derived the column groups per row group and drew each cell
+        # five times over.
+        html = render_leduc_round_one(leduc_strategy) + render_leduc_round_two(leduc_strategy)
+        assert {info for info, _ in rendered_cells(html)} == set(leduc_strategy)
+
+    def test_every_bar_has_one_segment_per_legal_action(self, leduc_strategy):
+        html = render_leduc_round_one(leduc_strategy) + render_leduc_round_two(leduc_strategy)
+        for bar in re.findall(r'<div class="bar[^"]*"[^>]*>(.*?)</div>', html):
+            info = re.findall(r'class="a-([fcr])"', bar)
+            assert 2 <= len(info) <= 3
+
+    def test_paired_holdings_are_the_ones_ringed(self, leduc_strategy):
+        html = render_leduc_round_two(leduc_strategy)
+        ringed = re.findall(r'<div class="bar is-pair"[^>]*? title="([^"]+?) &mdash;', html)
+        # A private card matching the public card, which only one player can
+        # hold, so it always wins at showdown.
+        assert len(ringed) == 90
+        assert all(info[0] == info[1] for info in ringed)
+
+
+class TestLeducVerificationTable:
+    def test_reports_each_algorithm_against_the_published_value(self, leduc_strategy):
+        trained = {
+            algo: {"strategy": leduc_strategy, "nodes_per_iteration": 85.0}
+            for algo in LEDUC_ALGORITHMS
+        }
+        rows = render_verification_rows(trained)
+        assert rows.count("<tr>") == len(LEDUC_ALGORITHMS)
+        gap = abs(profile_value(leduc, leduc_strategy) - LEDUC_PUBLISHED_VALUE)
+        assert f"{gap:.4f}" in rows

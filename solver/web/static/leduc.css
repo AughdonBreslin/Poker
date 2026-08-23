@@ -1,0 +1,139 @@
+/* styles/leduc.css - page-specific styling for the Leduc hold'em page.
+   Its own character, as kuhn.css set the precedent for: where Kuhn's page is
+   a warm felt table you play at, this one is a plate you read. Leduc has 288
+   information sets, too many to label one by one, so the page shows all of
+   them at once as a grid and lets position carry the labelling. The accent
+   sits outside the three action colours on purpose, so chrome never reads as
+   a strategy. */
+
+.leduc-page {
+  --accent: #9d8df1;
+  --accent-rgb: 157, 141, 241;
+  --accent-link: #b7abf7;
+
+  --fold: #5b6270;
+  --call: #35a0b8;
+  --raise: #e05a4a;
+
+  --panel-bg: #131316;
+  --plate-bg: #0f0f11;
+}
+
+/* The round-two plate is 18 cells wide; the shared 900px is too narrow. */
+.leduc-page .container { max-width: 1180px; }
+
+.leduc-page .back-link { display: inline-block; font: 500 12px/1 var(--font-mono); color: var(--text-muted); margin-bottom: var(--sp-5); }
+.leduc-page .back-link:hover { color: var(--accent-link); border-bottom: 0; }
+
+.leduc-page .notation-key {
+  display: flex; flex-wrap: wrap; gap: 8px 26px;
+  margin: 0 0 var(--sp-4);
+  font: 400 12.5px/1.5 var(--font-sans);
+  color: var(--text-body);
+}
+
+/* Tabs, matching the Kuhn page's interaction so the two pages are navigated
+   the same way even though they do not look alike. */
+.leduc-page .algo-tabs { display: flex; gap: 24px; margin: 0 0 var(--sp-4); border-bottom: 1px solid var(--hairline); }
+.leduc-page .tab-btn {
+  font: 600 12.5px/1 var(--font-sans);
+  color: var(--text-muted);
+  background: none; border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 0 0 10px;
+  cursor: pointer;
+}
+.leduc-page .tab-btn:hover { color: var(--text-2); }
+.leduc-page .tab-btn.is-active { color: var(--text); border-bottom-color: var(--accent); }
+.leduc-page .tab-btn:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+
+/* Action legend: the three colours every cell in the plate is made of. */
+.leduc-page .action-legend { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 var(--sp-5); font: 500 11.5px/1 var(--font-sans); color: var(--text-2); }
+.leduc-page .action-legend .legend-item { display: inline-flex; align-items: center; gap: 7px; }
+.leduc-page .action-legend .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.leduc-page .action-legend .swatch.fold { background: var(--fold); }
+.leduc-page .action-legend .swatch.call { background: var(--call); }
+.leduc-page .action-legend .swatch.raise { background: var(--raise); }
+.leduc-page .action-legend .legend-note { color: var(--text-muted); font-weight: 400; }
+
+/* The plate. */
+.leduc-page .plate-panel {
+  background: var(--plate-bg);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-lg);
+  padding: var(--sp-5);
+  margin: 0 0 var(--sp-6);
+}
+.leduc-page .plate-title { font: 600 11px/1 var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); margin: 0 0 var(--sp-2); }
+.leduc-page .plate-note { font: 400 12px/1.6 var(--font-sans); color: var(--text-body); max-width: 78ch; margin: 0 0 var(--sp-5); }
+.leduc-page .plate-scroll { overflow-x: auto; }
+
+.leduc-page table.plate { border-collapse: collapse; }
+.leduc-page table.plate th { font: 600 10.5px/1 var(--font-mono); color: var(--text-muted); font-weight: 600; }
+
+/* Column group header: the round-two betting history, who is to act in it,
+   and which actions are legal there. All three are properties of the column,
+   not decoration on it. */
+.leduc-page table.plate th.grp { padding: 0 0 7px; color: var(--text-2); text-align: center; letter-spacing: 0.04em; }
+.leduc-page table.plate th.grp .grp-meta { display: block; margin-top: 4px; font: 500 9.5px/1 var(--font-mono); color: var(--text-muted); letter-spacing: 0.06em; }
+.leduc-page table.plate th.sub { padding: 0 0 9px; text-align: center; font-size: 10px; color: var(--text-muted); }
+.leduc-page table.plate th.cont { padding: 0 12px 0 0; text-align: right; vertical-align: middle; color: var(--text-2); white-space: nowrap; }
+.leduc-page table.plate th.priv { padding: 0 9px 0 0; text-align: right; font-size: 10px; color: var(--text-muted); }
+
+/* Group separators are hairlines rather than gaps, so the plate stays one
+   surface and the eye can still travel a row without losing it. */
+.leduc-page table.plate .gsep { border-left: 1px solid var(--hairline); padding-left: 7px; }
+.leduc-page table.plate tbody tr.rsep > * { padding-top: 8px; }
+.leduc-page table.plate tbody tr.rsep > th.cont,
+.leduc-page table.plate tbody tr.rsep > td,
+.leduc-page table.plate tbody tr.rsep > th.priv { border-top: 1px solid var(--hairline); }
+
+.leduc-page table.plate td { padding: 2px 3px; }
+.leduc-page .bar {
+  display: flex;
+  width: 30px; height: 15px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+}
+.leduc-page .bar i { display: block; height: 100%; }
+.leduc-page .bar i.a-f { background: var(--fold); }
+.leduc-page .bar i.a-c { background: var(--call); }
+.leduc-page .bar i.a-r { background: var(--raise); }
+
+/* The one cell in each three-by-three block where the private card pairs the
+   board. Only one player can hold it, so it always wins at showdown, and it
+   should read as a solid no-fold wherever folding is legal. Ringed rather
+   than coloured, so the ring reads as "look here" and never as an action. */
+.leduc-page .bar.is-pair { box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.85); }
+
+.leduc-page .plate-legend-row { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: var(--sp-4) 0 0; font: 400 11.5px/1.5 var(--font-sans); color: var(--text-muted); }
+
+/* Verification table: measured against the published equilibrium value. */
+.leduc-page .verify-table { max-width: 720px; }
+.leduc-page .verify-table td.num { font-variant-numeric: tabular-nums; }
+.leduc-page .anchor-line { font: 400 12.5px/1.6 var(--font-sans); color: var(--text-body); max-width: 78ch; margin: 0 0 var(--sp-4); }
+
+/* Convergence chart, reusing the Kuhn page's shapes. */
+.leduc-page .chart-panel { background: var(--panel-bg); border: 1px solid var(--surface-border); border-radius: var(--radius-lg); padding: var(--sp-5); margin: 0 0 var(--sp-6); }
+.leduc-page .convergence-svg { width: 100%; height: auto; display: block; }
+.leduc-page .chart-gridline { stroke: var(--hairline); stroke-width: 1; }
+.leduc-page .chart-axis-label { font: 500 10px/1 var(--font-mono); fill: var(--text-muted); }
+.leduc-page .chart-axis-title { font: 600 10px/1 var(--font-mono); fill: var(--text-muted); letter-spacing: 0.08em; text-transform: uppercase; }
+.leduc-page .chart-line { fill: none; stroke-width: 1.6; }
+.leduc-page .chart-point { stroke: var(--plate-bg); stroke-width: 1; }
+.leduc-page .chart-line-label { font: 600 10.5px/1 var(--font-sans); }
+.leduc-page .chart-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: var(--sp-4) 0 0; font: 500 11.5px/1 var(--font-sans); color: var(--text-2); }
+.leduc-page .chart-legend .legend-item { display: inline-flex; align-items: center; gap: 7px; }
+.leduc-page .chart-legend .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+.leduc-page .algo-explainer p { max-width: 76ch; }
+.leduc-page .refs { margin: 0; padding: 0; list-style: none; }
+.leduc-page .refs li { padding: 10px 0; border-bottom: 1px solid var(--hairline); }
+.leduc-page .refs li:last-child { border-bottom: 0; }
+.leduc-page .ref-title { font: 500 13px/1.4 var(--font-sans); color: var(--text-2); display: block; }
+.leduc-page .ref-meta { font: 400 12px/1.5 var(--font-sans); color: var(--text-muted); display: block; margin-top: 3px; max-width: 78ch; }
+
+@media (max-width: 720px) {
+  .leduc-page .bar { width: 24px; }
+}
