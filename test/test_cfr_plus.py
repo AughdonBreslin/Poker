@@ -69,10 +69,11 @@ class TestConvergesFasterThanVanillaCfr:
         # converging roughly an order of magnitude faster than plain CFR
         # even at the smallest deck sizes tested.
         from solver.cfr.vanilla import train as train_vanilla
+        from solver.games import kuhn
 
         iterations = 500
 
-        _, vanilla_strategy = train_vanilla(iterations, rng=random.Random(0))
+        _, vanilla_strategy = train_vanilla(kuhn, iterations, rng=random.Random(0))
         _, cfr_plus_strategy = train(iterations, rng=random.Random(0))
 
         assert _dominance_strategy_error(cfr_plus_strategy) < _dominance_strategy_error(vanilla_strategy)

@@ -2,7 +2,7 @@ import random
 
 import pytest
 
-from solver.games.kuhn import CARDS, ACTIONS, current_player, is_terminal, legal_actions, payoff, deal
+from solver.games.kuhn import CARDS, ACTIONS, current_player, deal, info_set, is_terminal, legal_actions, payoff
 
 
 class TestCurrentPlayer:
@@ -85,3 +85,14 @@ class TestEquilibriumStrategy:
         deals = list(itertools.permutations(CARDS, 2))
         avg_value = sum(value(list(cards), "") for cards in deals) / len(deals)
         assert avg_value == pytest.approx(-1 / 18)
+
+
+class TestInfoSet:
+    def test_is_the_acting_player_private_card_and_the_history(self):
+        cards = ("J", "K")
+        assert info_set(cards, "") == "J"
+        assert info_set(cards, "p") == "Kp"
+        assert info_set(cards, "pb") == "Jpb"
+
+    def test_hides_the_opponent_card(self):
+        assert info_set(("J", "K"), "") == info_set(("J", "Q"), "")

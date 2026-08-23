@@ -15,6 +15,7 @@ to, not the per-iteration regret-matched strategy, matching Neller & Lanctot
 import json
 import math
 import random
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from solver.cfr.cfr_plus import train as train_cfr_plus
 from solver.cfr.exploitability import exploitability
 from solver.cfr.predictive_cfr_plus import train as train_predictive
 from solver.cfr.vanilla import train as train_vanilla
+from solver.games import kuhn
 from solver.games.kuhn import ACTIONS, EQUILIBRIUM_STRATEGY, current_player, deal, is_terminal, legal_actions, payoff
 
 TRAINING_ITERATIONS = 200_000
@@ -981,7 +983,7 @@ def make_handler(session, pages):
 
 def main():
     print(f"Training vanilla CFR on Kuhn poker ({TRAINING_ITERATIONS} iterations)...")
-    vanilla_value, vanilla_strategy = train_vanilla(TRAINING_ITERATIONS, rng=random.Random())
+    vanilla_value, vanilla_strategy = train_vanilla(kuhn, TRAINING_ITERATIONS, rng=random.Random())
 
     print(f"Training CFR+ on Kuhn poker ({TRAINING_ITERATIONS} iterations)...")
     cfr_plus_value, cfr_plus_strategy = train_cfr_plus(TRAINING_ITERATIONS, rng=random.Random())
@@ -991,7 +993,7 @@ def main():
 
     print("Computing convergence curves (exploitability vs. iterations, averaged across seeds)...")
     series_by_algo = {
-        "vanilla": compute_convergence_series(train_vanilla, CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
+        "vanilla": compute_convergence_series(partial(train_vanilla, kuhn), CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
         "cfr_plus": compute_convergence_series(train_cfr_plus, CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
         "predictive": compute_convergence_series(train_predictive, CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
     }

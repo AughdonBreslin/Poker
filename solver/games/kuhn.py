@@ -44,6 +44,10 @@ def deal(rng):
     return tuple(rng.sample(CARDS, 2))
 
 
+def info_set(cards, history):
+    return cards[current_player(history)] + history
+
+
 # Kuhn's 1950 closed-form Nash equilibrium: a one-parameter family for the
 # first-to-act player (alpha in [0, 1/3], the probability of bluff-betting a
 # Jack), with a unique strategy for the second-to-act player. Formula
