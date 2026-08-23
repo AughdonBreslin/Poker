@@ -429,3 +429,114 @@ tests; it's an additional reference strategy for visual comparison.
 **Stall check:** the entry immediately before this one was itself a
 scaffold entry (MCCFR removed from the page), so this isn't a stall by the
 letter of the check. Project is not stalled as of this run.
+
+## 2026-08-23 — Leduc hold'em implemented; the four stages parameterized over a game protocol
+
+**Decision:** the stage named as next in the 2026-07-05 entry is built.
+`solver/games/leduc.py` implements Leduc hold'em, and the four verified
+`solver/cfr/` stages plus `exploitability.py` now take the game module as a
+parameter, so one implementation of each algorithm runs on both games. The
+approved design is `docs/superpowers/specs/2026-08-07-leduc-holdem-design.md`.
+
+Duplicating the CFR modules per game was considered and rejected there. It
+would have delivered a solved Leduc while skipping the information-set
+generalization that the 2026-07-05 entry names as the whole reason for
+choosing Leduc: it "adds a second betting round and public and private
+cards, which forces the information-set representation to generalize,
+without yet requiring the abstraction techniques real hold'em needs."
+
+**The protocol.** Both game modules expose `deal`, `current_player`,
+`is_terminal`, `legal_actions`, `payoff` and `info_set`, plus `deals()` for
+the exact enumeration exploitability needs. Two parts became load-bearing
+for the first time. `legal_actions` had no caller while both Kuhn actions
+were always legal; regret and strategy-sum arrays are now sized to it at the
+information set where they are created, which is sound because the betting
+history is part of the information set, so the legal action set cannot vary
+between visits (asserted as a test rather than left as a comment).
+`info_set` moved into the game module, since `cards[player] + history` is a
+Kuhn-specific formula with nowhere to put a public card.
+
+**Two deviations from the approved design, both recorded rather than
+quietly taken.** First, `/` marks the public-card reveal in the rendered
+information set but is not part of the history: the protocol has no
+transition function, so the tree walk can only build successors as
+`history + action`, which cannot insert a separator when round one closes.
+Round boundaries are recoverable from the action sequence without
+ambiguity. The alternative was a seventh protocol function. Second, the
+design deferred re-measuring MCCFR on the larger tree to a stage of its
+own; the node counter already existed, so the measurement came for free and
+is reported below.
+
+**The sign fix.** The `-cfr(...)` negation on recursion is gone from
+vanilla, CFR+ and predictive RM+. It assumes the players strictly
+alternate, which Leduc's round boundary breaks: the player who closes round
+one also acts first in round two. Every recursion now returns utility to
+player 0 and each node signs its own regret. MCCFR needed no change, since
+it already resolves the sign once at the terminal against the traversing
+player. Because this touches the innermost update of three separately
+verified algorithms, each carries a seeded Kuhn regression test asserting
+bit-identical output against a baseline captured before the change, and two
+Leduc nodes computed by hand pin the regret sign directly. All three checks
+fail when the fix is reverted, which was confirmed by mutation rather than
+assumed.
+
+**Exploitability's public-card split** turned out not to need a
+game-specific case. Beliefs cover everything dealt that the responder
+cannot see, and at each of the responder's decision nodes they are grouped
+by the responder's own information set before maximizing. In round one the
+public card is not in that information set, so all beliefs form one group;
+in round two it is, so they split into one group per public card. Kuhn is
+the case where the grouping never splits. Mutating the grouping to let the
+responder peek, either at the whole deal or only at the public card in
+round one, is caught by the test that exploitability keeps falling with the
+training budget.
+
+**Verification, in place of the closed-form anchor Leduc does not have.**
+Four separately implemented algorithms, two of which traverse the tree
+differently, at 20k iterations across seeds 0-2 (twelve runs): exploitability
+0.063 to 0.076, game value -0.081 to -0.097. At 50k: game value -0.086 to
+-0.095. For one algorithm across budgets, exploitability falls 0.420 at 500
+iterations, 0.139 at 5k, 0.045 at 50k, 0.025 at 200k. Any one of these runs
+alone would prove nothing; the agreement is the evidence.
+
+**Two findings that contradict expectation, both measured:**
+
+MCCFR is cheaper per iteration here, reversing the Kuhn result. It touches
+36 nodes per iteration against 85 for the three full-traversal algorithms,
+where on Kuhn it touched more (2026-07-30 entry, which is what got it
+removed from the demo page). At 50k iterations its exploitability, 0.036 to
+0.057, overlaps the full-traversal algorithms while touching 1.8M nodes
+against their 4.25M. Leduc is where the sampling advantage appears, exactly
+as that entry predicted it would.
+
+CFR+ and predictive RM+ are *not* ahead of vanilla CFR on Leduc at these
+budgets, which is the reverse of the Kuhn ordering that motivated adding
+them. At 50k, vanilla measures 0.034 to 0.037 while CFR+ measures 0.043 to
+0.045 and predictive RM+ 0.044 to 0.046, consistently across all three
+seeds. No cause is claimed here. The obvious suspect is that both use
+linear averaging with weight equal to the iteration index, which under
+chance sampling weights whichever hands happened to be dealt late, and
+Leduc's tree is large enough for that to matter where Kuhn's was not. That
+is a hypothesis, not a result, and testing it is a stage of its own.
+
+**Carried forward:** the DCFR and LCFR indexing gap in `papers.md`, open
+since 2026-07-07 and named as baselines in Farina et al. 2020, remains open
+and non-blocking. The Kuhn page's text cleanup, and a Leduc page (its 288
+information sets do not fit the Kuhn page's per-information-set meter grid,
+so it needs a genuine visual rethink rather than a copy), both remain
+unstarted.
+
+**New next action:** nothing was fetched this run, so `papers.md` gained no
+row. The Leduc rules variant here comes from the approved design spec, not
+from a source verified in this session, and no published Leduc game value
+was consulted or compared against. The -0.09 above is this implementation's
+own measurement and nothing more. Fetching a primary Leduc source would
+turn the four-way agreement into a genuine external check, and is the
+natural next survey target alongside DCFR/LCFR.
+
+**Stall check:** the last three entries across all logs are 2026-07-30
+(scaffold, equilibrium tab), 2026-08-02 (concepts, Kuhn equilibrium
+derivation) and 2026-08-02 (concepts, correction to it). The most recent of
+the three is not a scaffold entry, but this entry is itself a concrete
+structural decision carried all the way to working code, so the project is
+not stalled as of this run.
