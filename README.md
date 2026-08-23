@@ -136,5 +136,5 @@ python solver/webapp.py
 - Kuhn poker: the three full-traversal algorithms compared against the
   closed-form equilibrium, plus a hand you can play against any of them.
 - Leduc hold'em: all four algorithms, every one of the 288 information sets
-  drawn at once, and the trained game value checked against the published
-  equilibrium value.
+  drawn at once, the trained game value checked against the published
+  equilibrium value, and a hand you can play against any of the four.

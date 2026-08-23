@@ -11,6 +11,7 @@ from solver.webapp import (
     LEDUC_ALGORITHMS,
     LEDUC_PUBLISHED_VALUE,
     KuhnSession,
+    LeducSession,
     leduc_betting_contexts,
     render_leduc_round_one,
     render_leduc_round_two,
@@ -267,3 +268,104 @@ class TestLeducVerificationTable:
         assert rows.count("<tr>") == len(LEDUC_ALGORITHMS)
         gap = abs(profile_value(leduc, leduc_strategy) - LEDUC_PUBLISHED_VALUE)
         assert f"{gap:.4f}" in rows
+
+
+def leduc_session(seed=0):
+    strategies = {name: {} for name in ("vanilla", "cfr_plus")}
+    return LeducSession(strategies, random.Random(seed))
+
+
+def play_out(session, choose=lambda state: state["legalActions"][-1]):
+    state = session.new_hand()
+    while not state["terminal"]:
+        state = session.act(choose(state))
+    return state
+
+
+class TestLeducSession:
+    def test_deals_a_private_card_and_hides_the_board_until_round_two(self):
+        state = leduc_session().new_hand()
+        assert state["humanCard"] in leduc.RANKS
+        assert state["boardCard"] is None
+        # Both antes are in before anyone acts, and the bot may already have
+        # acted when the human has the second seat.
+        assert state["pot"] >= 2
+        assert state["youPutIn"] >= 1
+
+    def test_shows_the_board_card_once_round_one_closes(self):
+        session = leduc_session()
+        state = session.new_hand()
+        while not state["terminal"] and state["boardCard"] is None:
+            state = session.act("c")
+        assert state["boardCard"] in leduc.RANKS
+
+    def test_only_offers_actions_the_rules_allow(self):
+        session = leduc_session()
+        state = session.new_hand()
+        assert set(state["legalActions"]) <= set("fcr")
+        assert "f" not in state["legalActions"] or state["toCall"] > 0
+
+    def test_rejects_an_action_that_is_not_legal_here(self):
+        # Folding with nothing to call is the rule the session has to refuse.
+        session = leduc_session()
+        state = session.new_hand()
+        while state["terminal"] or state["toCall"]:
+            state = session.new_hand()
+        assert "f" not in state["legalActions"]
+        with pytest.raises(ValueError):
+            session.act("f")
+
+    def test_rejects_acting_before_a_hand_is_dealt(self):
+        with pytest.raises(ValueError):
+            leduc_session().act("c")
+
+    def test_reports_what_calling_costs_and_what_raising_makes_it(self):
+        session = leduc_session()
+        state = session.new_hand()
+        while not state["terminal"] and not state["toCall"]:
+            if "r" not in state["legalActions"]:
+                break
+            state = session.act("r")
+        if not state["terminal"] and state["toCall"]:
+            assert state["raiseTo"] > state["youPutIn"] + state["toCall"]
+
+    def test_a_finished_hand_shows_both_cards_and_scores_it(self):
+        state = play_out(leduc_session())
+        assert state["botCard"] in leduc.RANKS
+        assert state["humanPayoff"] == state["runningTotal"]
+
+    def test_the_running_total_accumulates_per_algorithm(self):
+        session = leduc_session()
+        first = play_out(session)["humanPayoff"]
+        second = play_out(session)["humanPayoff"]
+        assert session.running_totals["vanilla"] == first + second
+        assert session.running_totals["cfr_plus"] == 0
+
+    def test_seats_alternate_between_hands(self):
+        session = leduc_session()
+        seats = [play_out(session)["humanSeat"] for _ in range(4)]
+        assert seats[0] != seats[1] and seats[1] != seats[2] and seats[2] != seats[3]
+
+    def test_the_log_names_the_board_card_at_the_round_boundary(self):
+        session = leduc_session()
+        state = session.new_hand()
+        while not state["terminal"] and state["boardCard"] is None:
+            state = session.act("c")
+        assert any(line.startswith("Board card:") for line in state["log"])
+
+    def test_the_log_calls_a_matched_bet_a_call_and_an_unmatched_one_a_bet(self):
+        session = leduc_session()
+        state = session.new_hand()
+        while not state["terminal"] and "r" in state["legalActions"]:
+            was_facing = state["toCall"] > 0
+            state = session.act("r")
+            assert any(("raised" if was_facing else "bet") in line for line in state["log"])
+            break
+
+    def test_every_hand_ends(self):
+        # Folding, calling and raising all terminate: no line of play loops.
+        session = leduc_session()
+        for choice in ("f", "c", "r"):
+            for _ in range(20):
+                state = play_out(session, lambda s, c=choice: c if c in s["legalActions"] else s["legalActions"][0])
+                assert state["terminal"]

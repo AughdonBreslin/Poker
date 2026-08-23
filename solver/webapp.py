@@ -12,9 +12,9 @@ iteration than the others, not fewer, so it has no advantage to show there
 The Leduc hold'em page shows all four, including MCCFR, whose sampling does
 pay on a tree that size. It shows every one of Leduc's 288 information sets
 at once rather than a selection: too many to label one at a time, few enough
-to draw, so position carries the labelling instead. No play-a-hand mode
-there yet; two betting rounds and three actions need more of an interface
-than the Kuhn page's two buttons.
+to draw, so position carries the labelling instead. It has its own
+play-a-hand mode, with three buttons rather than Kuhn's two and a board card
+that turns over between the rounds.
 
 Bot decisions are sampled from the average strategy each algorithm converges
 to, not the per-iteration regret-matched strategy, matching Neller & Lanctot
@@ -24,11 +24,20 @@ to, not the per-iteration regret-matched strategy, matching Neller & Lanctot
 import json
 import math
 import random
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+# Running this file directly puts solver/ on the path rather than the repo
+# root, so `import solver` would fail. pytest.ini fixes that for tests; this
+# fixes it for `python solver/webapp.py`, which is how the README says to
+# start the site.
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from solver.cfr.cfr_plus import train as train_cfr_plus
 from solver.cfr.exploitability import exploitability, profile_value
+from solver.cfr.mccfr import sample_index
 from solver.cfr.mccfr import train as train_mccfr
 from solver.cfr.predictive_cfr_plus import train as train_predictive
 from solver.cfr.vanilla import train as train_vanilla
@@ -93,7 +102,17 @@ ACTION_LABELS = {
 }
 
 
-class KuhnSession:
+class GameSession:
+    """Playing hands against a trained bot, for any game in solver/games/.
+
+    Everything here is the protocol: deal a hand, let the bot act until it is
+    the human's turn, apply the human's action, score it. What each game adds
+    on top is wording for the log and whatever the page needs to draw a
+    table, which is what the two subclasses below supply.
+    """
+
+    game = None
+
     def __init__(self, algorithms, rng):
         self.algorithms = algorithms
         self.algorithm = next(iter(algorithms))
@@ -113,7 +132,7 @@ class KuhnSession:
         self.history = None
 
     def new_hand(self):
-        self.cards = deal(self.rng)
+        self.cards = self.game.deal(self.rng)
         self.human_seat = self._next_human_seat
         self._next_human_seat = 1 - self._next_human_seat
         self.history = ""
@@ -121,9 +140,9 @@ class KuhnSession:
         return self.state()
 
     def act(self, action):
-        if self.history is None or is_terminal(self.history):
+        if self.history is None or self.game.is_terminal(self.history):
             raise ValueError("no hand awaiting an action; call new_hand() first")
-        if action not in ACTIONS:
+        if action not in self.game.legal_actions(self.history):
             raise ValueError(f"illegal action {action!r}")
 
         self.history += action
@@ -131,14 +150,49 @@ class KuhnSession:
         return self.state()
 
     def _bot_action(self):
-        bot_seat = 1 - self.human_seat
-        info_set = self.cards[bot_seat] + self.history
-        strategy = self.algorithms[self.algorithm].get(info_set, [0.5, 0.5])
-        return ACTIONS[0] if self.rng.random() < strategy[0] else ACTIONS[1]
+        actions = self.game.legal_actions(self.history)
+        info_set = self.game.info_set(self.cards, self.history)
+        strategy = self.algorithms[self.algorithm].get(info_set, [1.0 / len(actions)] * len(actions))
+        return actions[sample_index(strategy, self.rng)]
 
     def _play_bot_turns(self):
-        while not is_terminal(self.history) and current_player(self.history) != self.human_seat:
+        while (
+            not self.game.is_terminal(self.history)
+            and self.game.current_player(self.history) != self.human_seat
+        ):
             self.history += self._bot_action()
+
+    def _log(self):
+        raise NotImplementedError
+
+    def _extra_state(self, terminal):
+        return {}
+
+    def state(self):
+        terminal = self.game.is_terminal(self.history)
+        result = {
+            "history": self.history,
+            "log": self._log(),
+            "algorithm": self.algorithm,
+            "humanSeat": self.human_seat,
+            "humanCard": self.cards[self.human_seat],
+            "terminal": terminal,
+            "legalActions": [] if terminal else list(self.game.legal_actions(self.history)),
+        }
+        if terminal:
+            pl0_payoff = self.game.payoff(self.cards, self.history)
+            human_payoff = pl0_payoff if self.human_seat == 0 else -pl0_payoff
+            result["botCard"] = self.cards[1 - self.human_seat]
+            result["humanPayoff"] = human_payoff
+            self.running_totals[self.algorithm] += human_payoff
+
+        result.update(self._extra_state(terminal))
+        result["runningTotal"] = self.running_totals[self.algorithm]
+        return result
+
+
+class KuhnSession(GameSession):
+    game = kuhn
 
     def _log(self):
         entries = []
@@ -149,27 +203,50 @@ class KuhnSession:
             entries.append(f"{actor} {ACTION_LABELS[facing_bet][action]}")
         return entries
 
-    def state(self):
-        terminal = is_terminal(self.history)
-        result = {
-            "history": self.history,
-            "log": self._log(),
-            "algorithm": self.algorithm,
-            "humanSeat": self.human_seat,
-            "humanCard": self.cards[self.human_seat],
-            "terminal": terminal,
-            "legalActions": [] if terminal else list(legal_actions(self.history)),
-            "facingBet": bool(self.history) and self.history[-1] == "b",
-        }
-        if terminal:
-            pl0_payoff = payoff(self.cards, self.history)
-            human_payoff = pl0_payoff if self.human_seat == 0 else -pl0_payoff
-            result["botCard"] = self.cards[1 - self.human_seat]
-            result["humanPayoff"] = human_payoff
-            self.running_totals[self.algorithm] += human_payoff
+    def _extra_state(self, terminal):
+        return {"facingBet": bool(self.history) and self.history[-1] == "b"}
 
-        result["runningTotal"] = self.running_totals[self.algorithm]
-        return result
+
+class LeducSession(GameSession):
+    game = leduc
+
+    def _log(self):
+        entries = []
+        prefix = ""
+        for i, action in enumerate(leduc.render_history(self.history)):
+            if action == "/":
+                prefix = ""
+                entries.append(f"Board card: {self.cards[2]}")
+                continue
+            actor = "You" if len(prefix) % 2 == self.human_seat else "Bot"
+            entries.append(f"{actor} {self._action_phrase(prefix, action)}")
+            prefix += action
+        return entries
+
+    def _action_phrase(self, round_history, action):
+        """A bet and a raise are the same character; only the pot says which."""
+        facing_bet = round_history.endswith("r")
+        if action == "f":
+            return "folded"
+        if action == "c":
+            return "called" if facing_bet else "checked"
+        return "raised" if facing_bet else "bet"
+
+    def _extra_state(self, terminal):
+        put_in = leduc.contributions(self.history)
+        human, bot = put_in[self.human_seat], put_in[1 - self.human_seat]
+        extra = {
+            "pot": sum(put_in),
+            "youPutIn": human,
+            "toCall": max(bot - human, 0),
+            "boardCard": self.cards[2] if self._board_is_out() else None,
+        }
+        if not terminal:
+            extra["raiseTo"] = bot + leduc.bet_size(self.history)
+        return extra
+
+    def _board_is_out(self):
+        return "/" in leduc.render_history(self.history)
 
 
 def render_meter(avg_strategy, info_set, alpha_labels=None):
@@ -1116,20 +1193,20 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {{
     document.querySelectorAll("[data-algo-panel]").forEach((el) => {{
       el.hidden = el.dataset.algoPanel !== algo;
     }});
-    const state = await postJSON("/api/select-algorithm", {{algorithm: algo}});
+    const state = await postJSON("/api/kuhn/select-algorithm", {{algorithm: algo}});
     resetPlayArea();
     renderChipTally(state.runningTotal);
   }});
 }});
 
 document.getElementById("deal").addEventListener("click", async () => {{
-  render(await postJSON("/api/new-hand"));
+  render(await postJSON("/api/kuhn/new-hand"));
 }});
 document.getElementById("act-p").addEventListener("click", async () => {{
-  render(await postJSON("/api/act", {{action: "p"}}));
+  render(await postJSON("/api/kuhn/act", {{action: "p"}}));
 }});
 document.getElementById("act-b").addEventListener("click", async () => {{
-  render(await postJSON("/api/act", {{action: "b"}}));
+  render(await postJSON("/api/kuhn/act", {{action: "b"}}));
 }});
 </script>
 </body>
@@ -1193,6 +1270,61 @@ LEDUC_PAGE_TEMPLATE = """<!doctype html>
       <div data-algo-panel="cfr_plus" hidden>{cfr_plus_plates}</div>
       <div data-algo-panel="predictive" hidden>{predictive_plates}</div>
       <div data-algo-panel="mccfr" hidden>{mccfr_plates}</div>
+    </section>
+
+    <section>
+      <h2>Play a hand</h2>
+      <p>Against the algorithm selected above. Seats alternate every hand, so you act first in half of
+      them. Both players ante 1; a bet costs 2 in round one and 4 in round two, and each round allows a
+      bet and one raise.</p>
+
+      <div class="play-algo-switch">
+        <span class="play-algo-switch-label">Opponent</span>
+        <div class="algo-tabs algo-tabs-compact" role="tablist">
+          <button class="tab-btn is-active" type="button" data-algo="vanilla">CFR</button>
+          <button class="tab-btn" type="button" data-algo="cfr_plus">CFR+</button>
+          <button class="tab-btn" type="button" data-algo="predictive">Predictive RM+</button>
+          <button class="tab-btn" type="button" data-algo="mccfr">MCCFR</button>
+        </div>
+      </div>
+
+      <div class="play-area">
+        <div class="seats">
+          <div class="seat">
+            <span class="seat-label">Bot</span>
+            <span class="card is-hidden" id="bot-card">?</span>
+          </div>
+          <div class="seat board">
+            <span class="seat-label">Board</span>
+            <span class="card is-hidden" id="board-card">?</span>
+          </div>
+          <div class="seat">
+            <span class="seat-label">You</span>
+            <span class="card is-hidden" id="human-card">?</span>
+          </div>
+        </div>
+
+        <div class="pot-row">
+          <span class="pot-item"><span class="pot-label">Pot</span><span class="pot-value" id="pot">0</span></span>
+          <span class="pot-item"><span class="pot-label">You put in</span><span class="pot-value" id="you-put-in">0</span></span>
+          <span class="pot-item" id="to-call-item" hidden><span class="pot-label">To call</span><span class="pot-value" id="to-call">0</span></span>
+        </div>
+
+        <ol class="hand-log" id="log"><li class="log-empty">Deal a hand to start.</li></ol>
+
+        <div class="controls">
+          <button class="btn" type="button" id="deal">Deal</button>
+          <span class="control-spacer"></span>
+          <button class="act-btn act-f" type="button" id="act-f" disabled>Fold</button>
+          <button class="act-btn act-c" type="button" id="act-c" disabled>Check</button>
+          <button class="act-btn act-r" type="button" id="act-r" disabled>Bet 2</button>
+        </div>
+
+        <div class="result-row">
+          <span class="result" id="result"></span>
+          <span class="chip-total" id="chip-total"><span class="chip-total-label">Running total</span>0</span>
+        </div>
+      </div>
     </section>
 
     <section>
@@ -1291,22 +1423,119 @@ LEDUC_PAGE_TEMPLATE = """<!doctype html>
   </div>
 
 <script>
+async function postJSON(url, body) {{
+  const res = await fetch(url, {{
+    method: "POST",
+    headers: {{"Content-Type": "application/json"}},
+    body: JSON.stringify(body || {{}}),
+  }});
+  return res.json();
+}}
+
+const ACT = {{f: "act-f", c: "act-c", r: "act-r"}};
+
+function showCard(id, rank) {{
+  const el = document.getElementById(id);
+  el.textContent = rank === null || rank === undefined ? "?" : rank;
+  el.classList.toggle("is-hidden", rank === null || rank === undefined);
+}}
+
+function render(state) {{
+  showCard("human-card", state.humanCard);
+  showCard("board-card", state.boardCard);
+  showCard("bot-card", state.terminal ? state.botCard : null);
+
+  document.getElementById("pot").textContent = state.pot;
+  document.getElementById("you-put-in").textContent = state.youPutIn;
+  document.getElementById("to-call-item").hidden = !state.toCall;
+  document.getElementById("to-call").textContent = state.toCall;
+
+  const log = document.getElementById("log");
+  log.replaceChildren(...state.log.map((line) => {{
+    const li = document.createElement("li");
+    li.textContent = line;
+    return li;
+  }}));
+  if (!state.log.length) {{
+    const li = document.createElement("li");
+    li.className = "log-empty";
+    li.textContent = "Waiting for the first action.";
+    log.replaceChildren(li);
+  }}
+
+  const legal = new Set(state.legalActions);
+  for (const [action, id] of Object.entries(ACT)) {{
+    const btn = document.getElementById(id);
+    btn.disabled = state.terminal || !legal.has(action);
+  }}
+  document.getElementById("act-c").textContent = state.toCall ? `Call ${{state.toCall}}` : "Check";
+  document.getElementById("act-r").textContent = state.toCall
+    ? `Raise to ${{state.raiseTo}}`
+    : `Bet ${{state.raiseTo}}`;
+
+  const result = document.getElementById("result");
+  if (state.terminal) {{
+    const won = state.humanPayoff;
+    result.className = `result ${{won > 0 ? "up" : won < 0 ? "down" : ""}}`;
+    result.textContent = won > 0 ? `You win ${{won}}` : won < 0 ? `You lose ${{-won}}` : "Split";
+  }} else {{
+    result.className = "result";
+    result.textContent = "";
+  }}
+
+  renderChipTally(state.runningTotal);
+}}
+
+function renderChipTally(total) {{
+  const el = document.getElementById("chip-total");
+  el.className = `chip-total ${{total > 0 ? "up" : total < 0 ? "down" : ""}}`;
+  const label = document.createElement("span");
+  label.className = "chip-total-label";
+  label.textContent = "Running total";
+  el.replaceChildren(label, document.createTextNode(total > 0 ? `+${{total}}` : `${{total}}`));
+}}
+
+function resetPlayArea() {{
+  ["human-card", "board-card", "bot-card"].forEach((id) => showCard(id, null));
+  document.getElementById("pot").textContent = "0";
+  document.getElementById("you-put-in").textContent = "0";
+  document.getElementById("to-call-item").hidden = true;
+  const li = document.createElement("li");
+  li.className = "log-empty";
+  li.textContent = "Deal a hand to start.";
+  document.getElementById("log").replaceChildren(li);
+  document.getElementById("result").textContent = "";
+  Object.values(ACT).forEach((id) => {{ document.getElementById(id).disabled = true; }});
+}}
+
 document.querySelectorAll(".tab-btn").forEach((btn) => {{
-  btn.addEventListener("click", () => {{
+  btn.addEventListener("click", async () => {{
     const algo = btn.dataset.algo;
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.algo === algo));
     document.querySelectorAll("[data-algo-panel]").forEach((el) => {{
       el.hidden = el.dataset.algoPanel !== algo;
     }});
+    const state = await postJSON("/api/leduc/select-algorithm", {{algorithm: algo}});
+    resetPlayArea();
+    renderChipTally(state.runningTotal);
   }});
 }});
+
+document.getElementById("deal").addEventListener("click", async () => {{
+  render(await postJSON("/api/leduc/new-hand"));
+}});
+for (const [action, id] of Object.entries(ACT)) {{
+  document.getElementById(id).addEventListener("click", async () => {{
+    render(await postJSON("/api/leduc/act", {{action}}));
+  }});
+}}
 </script>
 </body>
 </html>
 """
 
 
-def make_handler(session, pages):
+def make_handler(sessions, pages):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
             pass
@@ -1344,13 +1573,20 @@ def make_handler(session, pages):
             length = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(length) if length else b""
 
+            # /api/<game>/<action>, one session per game.
+            parts = self.path.strip("/").split("/")
+            if len(parts) != 3 or parts[0] != "api" or parts[1] not in sessions:
+                self._send_json({"error": "not found"}, status=404)
+                return
+            session = sessions[parts[1]]
+
             try:
-                if self.path == "/api/new-hand":
+                if parts[2] == "new-hand":
                     self._send_json(session.new_hand())
-                elif self.path == "/api/act":
+                elif parts[2] == "act":
                     action = json.loads(raw)["action"]
                     self._send_json(session.act(action))
-                elif self.path == "/api/select-algorithm":
+                elif parts[2] == "select-algorithm":
                     algorithm = json.loads(raw)["algorithm"]
                     session.set_algorithm(algorithm)
                     self._send_json({
@@ -1397,7 +1633,7 @@ def build_leduc_page():
         algo: render_leduc_plates(trained[algo]["strategy"]) for algo in LEDUC_ALGORITHMS
     }
 
-    return LEDUC_PAGE_TEMPLATE.format(
+    page = LEDUC_PAGE_TEMPLATE.format(
         iterations=_format_count(LEDUC_TRAINING_ITERATIONS),
         seeds=len(LEDUC_SEEDS),
         published_value=f"{LEDUC_PUBLISHED_VALUE:.6f}",
@@ -1417,6 +1653,7 @@ def build_leduc_page():
             x_unit_label="nodes",
         ),
     )
+    return page, {algo: trained[algo]["strategy"] for algo in LEDUC_ALGORITHMS}
 
 
 def main():
@@ -1463,7 +1700,7 @@ def main():
             x_unit_label="iterations",
         ),
     )
-    leduc_page_html = build_leduc_page()
+    leduc_page_html, leduc_strategies = build_leduc_page()
 
     pages = {
         "/": HOME_PAGE_HTML,
@@ -1476,9 +1713,12 @@ def main():
         "predictive": predictive_strategy,
         "equilibrium": EQUILIBRIUM_STRATEGY,
     }
-    session = KuhnSession(algorithms, random.Random())
+    sessions = {
+        "kuhn": KuhnSession(algorithms, random.Random()),
+        "leduc": LeducSession(leduc_strategies, random.Random()),
+    }
 
-    server = ThreadingHTTPServer(("localhost", PORT), make_handler(session, pages))
+    server = ThreadingHTTPServer(("localhost", PORT), make_handler(sessions, pages))
     print(f"Serving on http://localhost:{PORT}")
     server.serve_forever()
 

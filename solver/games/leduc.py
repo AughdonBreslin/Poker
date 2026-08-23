@@ -104,6 +104,20 @@ def is_terminal(history):
     return folded is not None or round_index > 1
 
 
+def contributions(history):
+    """What each player has put in the pot at `history`, ante included."""
+    _, _, _, put_in = _parse(history)
+    return tuple(put_in)
+
+
+def bet_size(history):
+    """What a bet or raise costs in the round `history` is currently in."""
+    round_index, _, folded, _ = _parse(history)
+    if folded is not None or round_index > 1:
+        raise ValueError(f"bet_size called on terminal history {history!r}")
+    return BET_SIZES[round_index]
+
+
 def legal_actions(history):
     round_index, round_history, folded, _ = _parse(history)
     if folded is not None or round_index > 1:

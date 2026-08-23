@@ -12,6 +12,8 @@ from solver.games.leduc import (
     current_player,
     deal,
     deals,
+    bet_size,
+    contributions,
     is_terminal,
     legal_actions,
     info_set,
@@ -287,3 +289,36 @@ class TestDeals:
 
     def test_matches_the_deals_the_other_tests_enumerate_by_hand(self):
         assert sorted(deals()) == sorted(ALL_DEALS)
+
+
+
+class TestContributions:
+    def test_both_players_start_on_the_ante(self):
+        assert contributions("") == (1, 1)
+        assert contributions("c") == (1, 1)
+
+    def test_a_bet_and_a_raise_use_the_round_one_size(self):
+        assert contributions("r") == (3, 1)
+        assert contributions("rr") == (3, 5)
+        assert contributions("rrc") == (5, 5)
+
+    def test_round_two_uses_the_larger_size(self):
+        assert contributions("cc/r") == (5, 1)
+        assert contributions("rc/rr") == (7, 11)
+        assert contributions("rrc/rrc") == (13, 13)
+
+    def test_a_fold_leaves_the_pot_where_it_stood(self):
+        assert contributions("rf") == (3, 1)
+        assert contributions("crrf") == (5, 3)
+
+
+class TestBetSize:
+    def test_is_two_in_round_one_and_four_in_round_two(self):
+        assert bet_size("") == 2
+        assert bet_size("cr") == 2
+        assert bet_size("cc/") == 4
+        assert bet_size("crrc/cr") == 4
+
+    def test_rejects_a_terminal_history(self):
+        with pytest.raises(ValueError):
+            bet_size("rf")
