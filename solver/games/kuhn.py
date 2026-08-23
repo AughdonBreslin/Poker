@@ -5,6 +5,8 @@ Each player antes 1 and is dealt one card from a 3-card deck (J < Q < K).
 History is a string of 'p' (pass: check or fold) and 'b' (bet or call).
 """
 
+import itertools
+
 CARDS = ("J", "Q", "K")
 ACTIONS = ("p", "b")
 
@@ -46,6 +48,11 @@ def deal(rng):
 
 def info_set(cards, history):
     return cards[current_player(history)] + history
+
+
+def deals():
+    """Every equally likely deal, for computations that must be exact."""
+    return itertools.permutations(CARDS, 2)
 
 
 # Kuhn's 1950 closed-form Nash equilibrium: a one-parameter family for the

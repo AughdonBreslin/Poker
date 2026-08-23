@@ -11,6 +11,7 @@ from solver.games.leduc import (
     RANKS,
     current_player,
     deal,
+    deals,
     is_terminal,
     legal_actions,
     info_set,
@@ -271,3 +272,18 @@ class TestInformationSetCount:
             for info, history in walk_tree(cards):
                 actions = legal_actions(history)
                 assert actions_by_info.setdefault(info, actions) == actions
+
+
+class TestDeals:
+    def test_enumerates_every_equally_likely_deal(self):
+        all_deals = list(deals())
+        assert len(all_deals) == 120
+        assert all(len(d) == 3 for d in all_deals)
+
+    def test_never_uses_a_rank_more_than_twice(self):
+        for d in deals():
+            for rank in RANKS:
+                assert d.count(rank) <= 2
+
+    def test_matches_the_deals_the_other_tests_enumerate_by_hand(self):
+        assert sorted(deals()) == sorted(ALL_DEALS)

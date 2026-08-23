@@ -69,10 +69,10 @@ class TestConvergesFasterThanCfrPlus:
         seeds = range(30)
 
         avg_cfr_plus_exploitability = sum(
-            exploitability(train_cfr_plus(kuhn, iterations, rng=random.Random(seed))[1]) for seed in seeds
+            exploitability(kuhn, train_cfr_plus(kuhn, iterations, rng=random.Random(seed))[1]) for seed in seeds
         ) / len(seeds)
         avg_predictive_exploitability = sum(
-            exploitability(train(kuhn, iterations, rng=random.Random(seed))[1]) for seed in seeds
+            exploitability(kuhn, train(kuhn, iterations, rng=random.Random(seed))[1]) for seed in seeds
         ) / len(seeds)
 
         assert avg_predictive_exploitability < avg_cfr_plus_exploitability

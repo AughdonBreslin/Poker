@@ -15,7 +15,6 @@ to, not the per-iteration regret-matched strategy, matching Neller & Lanctot
 import json
 import math
 import random
-from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -204,10 +203,10 @@ def render_strategy_tiers(avg_strategy, first_to_act_note=None, alpha_labels=Non
     """
 
 
-def compute_convergence_series(train_fn, checkpoints, seeds):
+def compute_convergence_series(game, train_fn, checkpoints, seeds):
     series = []
     for iterations in checkpoints:
-        values = [exploitability(train_fn(iterations, rng=random.Random(seed))[1]) for seed in seeds]
+        values = [exploitability(game, train_fn(game, iterations, rng=random.Random(seed))[1]) for seed in seeds]
         series.append((iterations, sum(values) / len(values)))
     return series
 
@@ -993,9 +992,9 @@ def main():
 
     print("Computing convergence curves (exploitability vs. iterations, averaged across seeds)...")
     series_by_algo = {
-        "vanilla": compute_convergence_series(partial(train_vanilla, kuhn), CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
-        "cfr_plus": compute_convergence_series(partial(train_cfr_plus, kuhn), CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
-        "predictive": compute_convergence_series(partial(train_predictive, kuhn), CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
+        "vanilla": compute_convergence_series(kuhn, train_vanilla, CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
+        "cfr_plus": compute_convergence_series(kuhn, train_cfr_plus, CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
+        "predictive": compute_convergence_series(kuhn, train_predictive, CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
     }
 
     kuhn_page_html = KUHN_PAGE_TEMPLATE.format(

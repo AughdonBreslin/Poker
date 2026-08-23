@@ -19,6 +19,8 @@ history and parse identically. Round boundaries are recovered from the
 action sequence, which is unambiguous, and info_set() renders the '/' back.
 """
 
+import itertools
+
 RANKS = ("J", "Q", "K")
 DECK = ("J", "J", "Q", "Q", "K", "K")
 ACTIONS = ("f", "c", "r")
@@ -81,6 +83,15 @@ def _parse(history):
 
 def deal(rng):
     return tuple(rng.sample(DECK, 3))
+
+
+def deals():
+    """Every equally likely deal, for computations that must be exact.
+
+    The deck holds two cards of each rank, so the 120 permutations include
+    deals where two of the three cards share a rank.
+    """
+    return itertools.permutations(DECK, 3)
 
 
 def current_player(history):

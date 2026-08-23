@@ -2,7 +2,7 @@ import random
 
 import pytest
 
-from solver.games.kuhn import CARDS, ACTIONS, current_player, deal, info_set, is_terminal, legal_actions, payoff
+from solver.games.kuhn import CARDS, ACTIONS, current_player, deal, deals, info_set, is_terminal, legal_actions, payoff
 
 
 class TestCurrentPlayer:
@@ -66,9 +66,10 @@ class TestDeal:
 class TestEquilibriumStrategy:
     def test_is_unexploitable(self):
         from solver.cfr.exploitability import exploitability
+        from solver.games import kuhn
         from solver.games.kuhn import EQUILIBRIUM_STRATEGY
 
-        assert exploitability(EQUILIBRIUM_STRATEGY) == pytest.approx(0.0, abs=1e-9)
+        assert exploitability(kuhn, EQUILIBRIUM_STRATEGY) == pytest.approx(0.0, abs=1e-9)
 
     def test_game_value_to_the_first_to_act_player_is_known_equilibrium_value(self):
         from solver.games.kuhn import EQUILIBRIUM_STRATEGY
@@ -96,3 +97,11 @@ class TestInfoSet:
 
     def test_hides_the_opponent_card(self):
         assert info_set(("J", "K"), "") == info_set(("J", "Q"), "")
+
+
+class TestDeals:
+    def test_enumerates_every_equally_likely_deal(self):
+        all_deals = list(deals())
+        assert len(all_deals) == 6
+        assert len(set(all_deals)) == 6
+        assert all(len(d) == 2 and d[0] != d[1] for d in all_deals)
