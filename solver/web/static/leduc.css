@@ -206,3 +206,33 @@
 .leduc-page .chip-total.up { color: var(--call); }
 .leduc-page .chip-total.down { color: var(--raise); }
 .leduc-page .chip-total-label { font: 500 10px/1 var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); }
+
+/* The rules. A hand is a sequence, so it is numbered; the numbering carries
+   the order of play rather than decorating the list. */
+.leduc-page .rules-layout { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-8); align-items: flex-start; margin: var(--sp-5) 0; }
+.leduc-page .hand-sequence { list-style: none; counter-reset: step; margin: 0; padding: 0; flex: 1 1 380px; max-width: 60ch; }
+.leduc-page .hand-sequence li {
+  counter-increment: step;
+  position: relative;
+  padding: 0 0 var(--sp-4) 34px;
+  border-left: 1px solid var(--hairline);
+  margin-left: 9px;
+}
+.leduc-page .hand-sequence li:last-child { padding-bottom: 0; border-left-color: transparent; }
+.leduc-page .hand-sequence li::before {
+  content: counter(step);
+  position: absolute;
+  left: -9px; top: 0;
+  width: 18px; height: 18px;
+  display: flex; align-items: center; justify-content: center;
+  font: 600 9.5px/1 var(--font-mono);
+  color: var(--text-muted);
+  background: var(--bg);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 50%;
+}
+.leduc-page .hand-sequence .step-label { display: block; font: 600 11px/1 var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent-link); margin-bottom: 5px; }
+.leduc-page .hand-sequence .step-body { display: block; font: 400 13px/1.65 var(--font-sans); color: var(--text-body); }
+
+.leduc-page .facts-table { flex: 0 1 260px; max-width: 300px; margin: 0; }
+.leduc-page .facts-table td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-2); }

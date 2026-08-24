@@ -1232,18 +1232,86 @@ LEDUC_PAGE_TEMPLATE = """<!doctype html>
     <header class="page-head">
       <div class="eyebrow">// Leduc Hold'em</div>
       <h1>Every information set at once</h1>
-      <p class="lede">Leduc hold'em has 288 information sets, against Kuhn poker's 12. That is too many to
-      label one at a time, and few enough to show all of them. Below is the whole strategy each algorithm
-      learned, one cell per information set, after {iterations} iterations.</p>
+      <p class="lede">Leduc hold'em is poker cut down until it can be solved exactly and no further. Six
+      cards, two betting rounds, one card face up in the middle. That leaves 288 information sets, against
+      Kuhn poker's 12: too many to label one at a time, few enough to draw all of them. Below is the whole
+      strategy each algorithm learned, one cell per information set, after {iterations} iterations.</p>
     </header>
 
     <main>
     <section>
+      <h2>The game</h2>
+      <p>Heads-up limit hold'em has 3.19 &times; 10<sup>14</sup> points where a player has to decide
+      something, and the no-limit game is far larger again, so research on solving poker needs something
+      smaller to be right about first. Kuhn poker, one card each and one round of betting, has 12 of them:
+      small enough to check by hand, but too small to have much poker in it, with no board, no second
+      round, and nothing to draw to. Leduc adds the two things that make hold'em hold'em, a community card
+      and a second betting round, and stops there. Southey and colleagues introduced it in 2005 for exactly
+      that purpose, and it has been a standard test game since.</p>
+
+      <div class="rules-layout">
+        <ol class="hand-sequence">
+          <li>
+            <span class="step-label">Ante</span>
+            <span class="step-body">Both players put in 1. The pot starts at 2.</span>
+          </li>
+          <li>
+            <span class="step-label">Deal</span>
+            <span class="step-body">One private card each, from a six-card deck: two each of J, Q and K.
+            You see yours, not theirs.</span>
+          </li>
+          <li>
+            <span class="step-label">Round one</span>
+            <span class="step-body">Check or bet 2. Facing a bet you may fold, call, or raise to 4. One
+            raise, then the betting is capped.</span>
+          </li>
+          <li>
+            <span class="step-label">The board</span>
+            <span class="step-body">One card turned face up, from the four still in the deck. Both players
+            see it.</span>
+          </li>
+          <li>
+            <span class="step-label">Round two</span>
+            <span class="step-body">The same again at 4 a bet instead of 2.</span>
+          </li>
+          <li>
+            <span class="step-label">Showdown</span>
+            <span class="step-body">A private card matching the board's rank makes a pair and wins. With no
+            pair, the higher card wins. Same rank splits, which happens: there are two of each.</span>
+          </li>
+        </ol>
+
+        <table class="data-table facts-table">
+          <tbody>
+            <tr><td>Deck</td><td class="num">6 cards, J Q K &times; 2</td></tr>
+            <tr><td>Ante</td><td class="num">1 each</td></tr>
+            <tr><td>Bet size</td><td class="num">2, then 4</td></tr>
+            <tr><td>Raises</td><td class="num">1 per round</td></tr>
+            <tr><td>Biggest pot</td><td class="num">26</td></tr>
+            <tr><td>Deals</td><td class="num">120</td></tr>
+            <tr><td>Information sets</td><td class="num">288</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>Only one player can ever hold the pair, since the board takes one of the two cards of its rank and
+      leaves a single one to be dealt. So a pair is the nuts: it cannot lose, and folding it is never right.
+      That is a rule worth remembering when reading the grids below, where those hands are ringed.</p>
+
+      <div class="callout">
+        <div class="callout-label">One rule the source paper leaves out</div>
+        <div class="callout-body">Southey et al. give the deck, the rounds, the bet sizes and the raise cap,
+        but never say what beats what at showdown; the word "pair" does not appear in the paper. The rule
+        used here is the one everyone else uses, and the evidence for it is indirect but strong: with it,
+        the trained strategies land on the published equilibrium value, and without it they do not.</div>
+      </div>
+    </section>
+
+    <section>
       <h2>How to read a cell</h2>
       <div class="notation-key">
         <span><code>f</code> fold &middot; <code>c</code> check or call &middot; <code>r</code> bet or raise</span>
-        <span><code>/</code> the public card is revealed</span>
-        <span>Bet 2 in round one, 4 in round two, two bets per round</span>
+        <span><code>/</code> the board card is turned over</span>
       </div>
       <p>Every cell is one information set: everything a player knows when it is their turn, which is their
       own private card, the public card if it has been revealed, and the betting so far. The bar shows how
@@ -1396,6 +1464,11 @@ LEDUC_PAGE_TEMPLATE = """<!doctype html>
     <section>
       <h2>Sources</h2>
       <ul class="refs">
+        <li>
+          <span class="ref-title">Heads-up Limit Hold'em Poker is Solved &mdash; Bowling, Burch, Johanson, Tammelin, 2015</span>
+          <span class="ref-meta">Source of the game sizes quoted above: 3.19 &times; 10<sup>14</sup>
+          decision points for heads-up limit hold'em, against 12 information sets for Kuhn poker.</span>
+        </li>
         <li>
           <span class="ref-title">Bayes' Bluff: Opponent Modelling in Poker &mdash; Southey, Bowling, Larson, Piccione, Burch, Billings, Rayner, 2005</span>
           <span class="ref-meta">Where Leduc hold'em is introduced. The rules implemented here match its
