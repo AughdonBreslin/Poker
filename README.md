@@ -13,6 +13,9 @@ Server/     TCP server + terminal client for heads-up (2-player) no-limit
             hold'em: betting engine, reconnect/sit-out handling, persistent
             account balances, JSONL hand history.
 test/       pytest suite (unit + integration).
+solver/     CFR solver: the games (Kuhn poker, Leduc hold'em), four CFR
+            variants that run on either of them, an exploitability metric,
+            and a localhost demo page.
 research/   CFR solver research: annotated bibliography (papers.md),
             downloaded source PDFs, and dated logs from the
             research-survey / research-explain / research-scaffold workflow.
@@ -84,5 +87,54 @@ project-scoped Claude Code skills:
 
 See `docs/superpowers/specs/2026-07-05-poker-research-workflow-design.md`
 for the full design, and `research/papers.md` for the current bibliography.
-No solver code exists yet — the current state is the research and scaffold
-plan only.
+
+## CFR solver
+
+`solver/` is what the research above has been building toward.
+
+`solver/games/` holds the two games, both exposing the same six functions
+(`deal`, `current_player`, `is_terminal`, `legal_actions`, `payoff`,
+`info_set`) plus `deals()` for exact enumeration:
+
+- `kuhn.py` — Kuhn poker, 12 information sets, with the closed-form 1950
+  Nash equilibrium to check the solvers against.
+- `leduc.py` — Leduc hold'em, 288 information sets, adding a second betting
+  round and a public card.
+
+`solver/cfr/` holds four algorithms, each taking the game module as its
+first argument so one implementation runs on both games:
+
+- `vanilla.py` — chance-sampled CFR (Neller & Lanctot 2013, Algorithm 1).
+- `cfr_plus.py` — CFR+ (Tammelin 2014): regret-matching+ and weighted
+  averaging.
+- `predictive_cfr_plus.py` — predictive RM+ (Farina, Kroer, Sandholm 2020).
+- `mccfr.py` — external-sampling MCCFR (Lanctot et al. 2009).
+
+`solver/cfr/exploitability.py` measures the Nash gap of a trained strategy,
+and `profile_value()` gives the game value of a strategy pair. Both are
+exact, enumerating every deal rather than sampling.
+
+Train from Python:
+
+```python
+import random
+from solver.cfr.cfr_plus import train
+from solver.cfr.exploitability import exploitability, profile_value
+from solver.games import leduc
+
+_, strategy = train(leduc, iterations=50000, rng=random.Random(0))
+print(exploitability(leduc, strategy), profile_value(leduc, strategy))
+```
+
+Or run the demo site, which trains at startup (a few minutes) and serves two
+pages on http://localhost:8081:
+
+```
+python solver/webapp.py
+```
+
+- Kuhn poker: the three full-traversal algorithms compared against the
+  closed-form equilibrium, plus a hand you can play against any of them.
+- Leduc hold'em: all four algorithms, every one of the 288 information sets
+  drawn at once, the trained game value checked against the published
+  equilibrium value, and a hand you can play against any of the four.

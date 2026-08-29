@@ -1,11 +1,20 @@
 """A little localhost site for the solver/cfr/ CFR variants: one page per
 game, with a tab per algorithm as each is implemented and verified against
-that game. The Kuhn poker page shows vanilla CFR, CFR+, and predictive RM+.
-MCCFR was also implemented and verified (solver/cfr/mccfr.py) but is left
-off this page: on a tree as small as Kuhn's it touches more nodes per
-iteration than the others, not fewer, so it has no advantage to show here
-(research/scaffold-log.md, 2026-07-30 entry). Each tab shows its trained
-strategy and lets a human play hands against that algorithm's trained bot.
+that game.
+
+The Kuhn poker page shows vanilla CFR, CFR+, and predictive RM+, each tab
+with its trained strategy and a hand you can play against that algorithm's
+bot. MCCFR was also implemented and verified (solver/cfr/mccfr.py) but is
+left off that page: on a tree as small as Kuhn's it touches more nodes per
+iteration than the others, not fewer, so it has no advantage to show there
+(research/scaffold-log.md, 2026-07-30 entry).
+
+The Leduc hold'em page shows all four, including MCCFR, whose sampling does
+pay on a tree that size. It shows every one of Leduc's 288 information sets
+at once rather than a selection: too many to label one at a time, few enough
+to draw, so position carries the labelling instead. It has its own
+play-a-hand mode, with three buttons rather than Kuhn's two and a board card
+that turns over between the rounds.
 
 Bot decisions are sampled from the average strategy each algorithm converges
 to, not the per-iteration regret-matched strategy, matching Neller & Lanctot
@@ -15,13 +24,24 @@ to, not the per-iteration regret-matched strategy, matching Neller & Lanctot
 import json
 import math
 import random
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+# Running this file directly puts solver/ on the path rather than the repo
+# root, so `import solver` would fail. pytest.ini fixes that for tests; this
+# fixes it for `python solver/webapp.py`, which is how the README says to
+# start the site.
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from solver.cfr.cfr_plus import train as train_cfr_plus
-from solver.cfr.exploitability import exploitability
+from solver.cfr.exploitability import exploitability, profile_value
+from solver.cfr.mccfr import sample_index
+from solver.cfr.mccfr import train as train_mccfr
 from solver.cfr.predictive_cfr_plus import train as train_predictive
 from solver.cfr.vanilla import train as train_vanilla
+from solver.games import kuhn, leduc
 from solver.games.kuhn import ACTIONS, EQUILIBRIUM_STRATEGY, current_player, deal, is_terminal, legal_actions, payoff
 
 TRAINING_ITERATIONS = 200_000
@@ -31,8 +51,22 @@ STATIC_DIR = Path(__file__).parent / "web" / "static"
 CONVERGENCE_CHECKPOINTS = [10, 30, 100, 300, 1_000, 3_000, 10_000, 30_000]
 CONVERGENCE_SEEDS = range(8)
 
-ALGO_LABELS = {"vanilla": "CFR", "cfr_plus": "CFR+", "predictive": "Predictive RM+"}
-ALGO_COLORS = {"vanilla": "#8a6fd8", "cfr_plus": "#2f96b8", "predictive": "#e0567a"}
+ALGO_LABELS = {"vanilla": "CFR", "cfr_plus": "CFR+", "predictive": "Predictive RM+", "mccfr": "MCCFR"}
+ALGO_COLORS = {"vanilla": "#8a6fd8", "cfr_plus": "#2f96b8", "predictive": "#e0567a", "mccfr": "#57b184"}
+
+# Leduc trains at a lower budget than Kuhn: its tree is ten times the size
+# per iteration, and the page has to be servable in a reasonable time.
+LEDUC_TRAINING_ITERATIONS = 30_000
+LEDUC_CHECKPOINTS = [100, 300, 1_000, 3_000, 10_000]
+LEDUC_SEEDS = range(2)
+LEDUC_ALGORITHMS = ("vanilla", "cfr_plus", "predictive", "mccfr")
+
+# The expected winnings of the first player under any exact Nash equilibrium
+# of two-player Leduc, solved by sequence-form linear programming and quoted
+# in Lanctot et al. 2017 (research/papers.md). External to this project, so
+# it is a real check on the trained numbers rather than a restatement of
+# them.
+LEDUC_PUBLISHED_VALUE = -0.085606424078
 
 # Kuhn's closed-form equilibrium family expresses every info set's bet/call
 # probability in terms of alpha (the first-to-act player's Jack-bluffing
@@ -68,7 +102,17 @@ ACTION_LABELS = {
 }
 
 
-class KuhnSession:
+class GameSession:
+    """Playing hands against a trained bot, for any game in solver/games/.
+
+    Everything here is the protocol: deal a hand, let the bot act until it is
+    the human's turn, apply the human's action, score it. What each game adds
+    on top is wording for the log and whatever the page needs to draw a
+    table, which is what the two subclasses below supply.
+    """
+
+    game = None
+
     def __init__(self, algorithms, rng):
         self.algorithms = algorithms
         self.algorithm = next(iter(algorithms))
@@ -88,7 +132,7 @@ class KuhnSession:
         self.history = None
 
     def new_hand(self):
-        self.cards = deal(self.rng)
+        self.cards = self.game.deal(self.rng)
         self.human_seat = self._next_human_seat
         self._next_human_seat = 1 - self._next_human_seat
         self.history = ""
@@ -96,9 +140,9 @@ class KuhnSession:
         return self.state()
 
     def act(self, action):
-        if self.history is None or is_terminal(self.history):
+        if self.history is None or self.game.is_terminal(self.history):
             raise ValueError("no hand awaiting an action; call new_hand() first")
-        if action not in ACTIONS:
+        if action not in self.game.legal_actions(self.history):
             raise ValueError(f"illegal action {action!r}")
 
         self.history += action
@@ -106,14 +150,49 @@ class KuhnSession:
         return self.state()
 
     def _bot_action(self):
-        bot_seat = 1 - self.human_seat
-        info_set = self.cards[bot_seat] + self.history
-        strategy = self.algorithms[self.algorithm].get(info_set, [0.5, 0.5])
-        return ACTIONS[0] if self.rng.random() < strategy[0] else ACTIONS[1]
+        actions = self.game.legal_actions(self.history)
+        info_set = self.game.info_set(self.cards, self.history)
+        strategy = self.algorithms[self.algorithm].get(info_set, [1.0 / len(actions)] * len(actions))
+        return actions[sample_index(strategy, self.rng)]
 
     def _play_bot_turns(self):
-        while not is_terminal(self.history) and current_player(self.history) != self.human_seat:
+        while (
+            not self.game.is_terminal(self.history)
+            and self.game.current_player(self.history) != self.human_seat
+        ):
             self.history += self._bot_action()
+
+    def _log(self):
+        raise NotImplementedError
+
+    def _extra_state(self, terminal):
+        return {}
+
+    def state(self):
+        terminal = self.game.is_terminal(self.history)
+        result = {
+            "history": self.history,
+            "log": self._log(),
+            "algorithm": self.algorithm,
+            "humanSeat": self.human_seat,
+            "humanCard": self.cards[self.human_seat],
+            "terminal": terminal,
+            "legalActions": [] if terminal else list(self.game.legal_actions(self.history)),
+        }
+        if terminal:
+            pl0_payoff = self.game.payoff(self.cards, self.history)
+            human_payoff = pl0_payoff if self.human_seat == 0 else -pl0_payoff
+            result["botCard"] = self.cards[1 - self.human_seat]
+            result["humanPayoff"] = human_payoff
+            self.running_totals[self.algorithm] += human_payoff
+
+        result.update(self._extra_state(terminal))
+        result["runningTotal"] = self.running_totals[self.algorithm]
+        return result
+
+
+class KuhnSession(GameSession):
+    game = kuhn
 
     def _log(self):
         entries = []
@@ -124,27 +203,50 @@ class KuhnSession:
             entries.append(f"{actor} {ACTION_LABELS[facing_bet][action]}")
         return entries
 
-    def state(self):
-        terminal = is_terminal(self.history)
-        result = {
-            "history": self.history,
-            "log": self._log(),
-            "algorithm": self.algorithm,
-            "humanSeat": self.human_seat,
-            "humanCard": self.cards[self.human_seat],
-            "terminal": terminal,
-            "legalActions": [] if terminal else list(legal_actions(self.history)),
-            "facingBet": bool(self.history) and self.history[-1] == "b",
-        }
-        if terminal:
-            pl0_payoff = payoff(self.cards, self.history)
-            human_payoff = pl0_payoff if self.human_seat == 0 else -pl0_payoff
-            result["botCard"] = self.cards[1 - self.human_seat]
-            result["humanPayoff"] = human_payoff
-            self.running_totals[self.algorithm] += human_payoff
+    def _extra_state(self, terminal):
+        return {"facingBet": bool(self.history) and self.history[-1] == "b"}
 
-        result["runningTotal"] = self.running_totals[self.algorithm]
-        return result
+
+class LeducSession(GameSession):
+    game = leduc
+
+    def _log(self):
+        entries = []
+        prefix = ""
+        for i, action in enumerate(leduc.render_history(self.history)):
+            if action == "/":
+                prefix = ""
+                entries.append(f"Board card: {self.cards[2]}")
+                continue
+            actor = "You" if len(prefix) % 2 == self.human_seat else "Bot"
+            entries.append(f"{actor} {self._action_phrase(prefix, action)}")
+            prefix += action
+        return entries
+
+    def _action_phrase(self, round_history, action):
+        """A bet and a raise are the same character; only the pot says which."""
+        facing_bet = round_history.endswith("r")
+        if action == "f":
+            return "folded"
+        if action == "c":
+            return "called" if facing_bet else "checked"
+        return "raised" if facing_bet else "bet"
+
+    def _extra_state(self, terminal):
+        put_in = leduc.contributions(self.history)
+        human, bot = put_in[self.human_seat], put_in[1 - self.human_seat]
+        extra = {
+            "pot": sum(put_in),
+            "youPutIn": human,
+            "toCall": max(bot - human, 0),
+            "boardCard": self.cards[2] if self._board_is_out() else None,
+        }
+        if not terminal:
+            extra["raiseTo"] = bot + leduc.bet_size(self.history)
+        return extra
+
+    def _board_is_out(self):
+        return "/" in leduc.render_history(self.history)
 
 
 def render_meter(avg_strategy, info_set, alpha_labels=None):
@@ -202,10 +304,10 @@ def render_strategy_tiers(avg_strategy, first_to_act_note=None, alpha_labels=Non
     """
 
 
-def compute_convergence_series(train_fn, checkpoints, seeds):
+def compute_convergence_series(game, train_fn, checkpoints, seeds):
     series = []
     for iterations in checkpoints:
-        values = [exploitability(train_fn(iterations, rng=random.Random(seed))[1]) for seed in seeds]
+        values = [exploitability(game, train_fn(game, iterations, rng=random.Random(seed))[1]) for seed in seeds]
         series.append((iterations, sum(values) / len(values)))
     return series
 
@@ -300,6 +402,198 @@ def render_convergence_chart(series_by_algo, x_axis_title, aria_label, x_unit_la
     return "\n".join(parts)
 
 
+
+# --- Leduc hold'em page -----------------------------------------------------
+
+
+def leduc_betting_contexts():
+    """Every non-terminal betting context, derived from the game rather than
+    listed: six in round one, and thirty in round two as five ways round one
+    can close crossed with the same six decision histories."""
+    round_one, round_two = [], []
+    stack = [""]
+    while stack:
+        history = stack.pop()
+        if leduc.is_terminal(history):
+            continue
+        rendered = leduc.render_history(history)
+        if "/" in rendered:
+            continuation, _, decision = rendered.partition("/")
+            round_two.append((continuation, decision, history))
+        else:
+            round_one.append((rendered, history))
+        for action in leduc.legal_actions(history):
+            stack.append(history + action)
+    # Lexicographic order on the action string is tree order here: "", c,
+    # cr, crr, r, rr. Sorting by length first puts "r" before "cr", which
+    # reads as a jump back up the tree.
+    round_one.sort(key=lambda item: item[0])
+    round_two.sort(key=lambda item: (item[0], item[1]))
+    return round_one, round_two
+
+
+def render_action_bar(strategy, info_set, actions, is_pair=False):
+    """One cell: the strategy at an information set as a stacked bar, in the
+    order the actions are legal in."""
+    probabilities = strategy.get(info_set, [1.0 / len(actions)] * len(actions))
+    segments = "".join(
+        f'<i class="a-{action}" style="width: {probability * 100:.2f}%"></i>'
+        for action, probability in zip(actions, probabilities)
+    )
+    readout = ", ".join(
+        f"{ACTION_WORDS[action]} {probability * 100:.0f}%"
+        for action, probability in zip(actions, probabilities)
+    )
+    pair_class = " is-pair" if is_pair else ""
+    return (
+        f'<td><div class="bar{pair_class}" role="img" title="{info_set} &mdash; {readout}"'
+        f' aria-label="{info_set}: {readout}">{segments}</div></td>'
+    )
+
+
+ACTION_WORDS = {"f": "fold", "c": "check/call", "r": "bet/raise"}
+
+
+def _group_header(decision, history, colspan):
+    """A column group's heading carries what is true of the whole group: the
+    betting so far in this round, who is to act, and what they may do."""
+    label = decision if decision else "open"
+    player = leduc.current_player(history)
+    actions = " ".join(leduc.legal_actions(history))
+    return (
+        f'<th class="grp gsep" scope="colgroup" colspan="{colspan}"><code>{label}</code>'
+        f'<span class="grp-meta">P{player} &middot; {actions}</span></th>'
+    )
+
+
+def render_leduc_round_one(strategy):
+    round_one, _ = leduc_betting_contexts()
+    head = "".join(_group_header(decision, history, 1) for decision, history in round_one)
+    rows = []
+    for rank in leduc.RANKS:
+        cells = []
+        for _, history in round_one:
+            actions = leduc.legal_actions(history)
+            info_set = leduc.info_set(_leduc_cards(rank, leduc.RANKS[0], history), history)
+            cell = render_action_bar(strategy, info_set, actions)
+            cells.append(cell.replace("<td>", '<td class="gsep">', 1))
+        rows.append(f'<tr><th class="priv" scope="row">{rank}</th>{"".join(cells)}</tr>')
+    return (
+        '<div class="plate-scroll"><table class="plate">'
+        f'<thead><tr><th></th>{head}</tr></thead>'
+        f'<tbody>{"".join(rows)}</tbody></table></div>'
+    )
+
+
+def render_leduc_round_two(strategy):
+    _, round_two = leduc_betting_contexts()
+    continuations = sorted({c for c, _, _ in round_two})
+    decisions = sorted({d for _, d, _ in round_two})
+
+    by_context = {(c, d): h for c, d, h in round_two}
+    first_continuation = continuations[0]
+
+    head_groups = "".join(
+        _group_header(decision, by_context[(first_continuation, decision)], 3) for decision in decisions
+    )
+    sub = "".join(
+        f'<th class="sub{" gsep" if i == 0 else ""}" scope="col">{rank}</th>'
+        for _ in decisions
+        for i, rank in enumerate(leduc.RANKS)
+    )
+
+    body = []
+    for continuation in continuations:
+        for row_index, private in enumerate(leduc.RANKS):
+            cells = []
+            for decision in decisions:
+                history = by_context[(continuation, decision)]
+                actions = leduc.legal_actions(history)
+                for i, public in enumerate(leduc.RANKS):
+                    cell = render_action_bar(
+                        strategy,
+                        leduc.info_set(_leduc_cards(private, public, history), history),
+                        actions,
+                        is_pair=(private == public),
+                    )
+                    cells.append(cell.replace("<td>", '<td class="gsep">', 1) if i == 0 else cell)
+            row_class = ' class="rsep"' if row_index == 0 and continuation != first_continuation else ""
+            label = (
+                f'<th class="cont" scope="rowgroup" rowspan="3"><code>{continuation}/</code></th>' if row_index == 0 else ""
+            )
+            body.append(f"<tr{row_class}>{label}<th class=\"priv\" scope=\"row\">{private}</th>{''.join(cells)}</tr>")
+
+    return (
+        '<div class="plate-scroll"><table class="plate">'
+        f'<thead><tr><th colspan="2" rowspan="2"></th>{head_groups}</tr>'
+        f"<tr>{sub}</tr></thead>"
+        f'<tbody>{"".join(body)}</tbody></table></div>'
+    )
+
+
+def _leduc_cards(private, public, history):
+    """A deal in which the player to act at `history` holds `private`."""
+    other = next(r for r in leduc.RANKS if r != private and r != public)
+    if leduc.current_player(history) == 0:
+        return (private, other, public)
+    return (other, private, public)
+
+
+
+def render_leduc_plates(strategy):
+    """Both plates for one algorithm: round one's 18 information sets, then
+    round two's 270."""
+    return (
+        '<div class="plate-panel">'
+        '<div class="plate-title">Round one &middot; 18 information sets</div>'
+        '<p class="plate-note">No public card yet. Rows are the private card held, columns are how the '
+        "betting has gone so far.</p>"
+        f"{render_leduc_round_one(strategy)}"
+        "</div>"
+        '<div class="plate-panel">'
+        '<div class="plate-title">Round two &middot; 270 information sets</div>'
+        '<p class="plate-note">Each block of nine is one betting situation: the private card held down the '
+        "side, the public card along the top. The row groups are the five ways round one can close, the "
+        "column groups are the betting since. Ringed cells are where the private card pairs the board. Only "
+        "one player can hold that, so it always wins at showdown, and folding it is never right.</p>"
+        f"{render_leduc_round_two(strategy)}"
+        "</div>"
+    )
+
+
+def compute_node_series(game, train_fn, checkpoints, seeds):
+    """Exploitability against nodes touched rather than iterations. On Leduc
+    the two are not interchangeable: MCCFR samples the opponent's actions, so
+    it does less work per iteration than the full-traversal algorithms and an
+    iteration-based chart hides exactly the advantage worth showing."""
+    series = []
+    for iterations in checkpoints:
+        nodes, values = [], []
+        for seed in seeds:
+            counter = [0]
+            _, strategy = train_fn(game, iterations, rng=random.Random(seed), node_counter=counter)
+            nodes.append(counter[0])
+            values.append(exploitability(game, strategy))
+        series.append((sum(nodes) / len(nodes), sum(values) / len(values)))
+    return series
+
+
+def render_verification_rows(trained):
+    rows = []
+    for algo in LEDUC_ALGORITHMS:
+        strategy = trained[algo]["strategy"]
+        value = profile_value(leduc, strategy)
+        rows.append(
+            f"<tr><td>{ALGO_LABELS[algo]}</td>"
+            f'<td class="num">{value:+.4f}</td>'
+            f'<td class="num">{abs(value - LEDUC_PUBLISHED_VALUE):.4f}</td>'
+            f'<td class="num">{exploitability(leduc, strategy):.4f}</td>'
+            f'<td class="num">{trained[algo]["nodes_per_iteration"]:.0f}</td></tr>'
+        )
+    return "".join(rows)
+
+
+
 HOME_PAGE_HTML = """<!doctype html>
 <html>
 <head>
@@ -331,14 +625,14 @@ HOME_PAGE_HTML = """<!doctype html>
           </a>
         </li>
         <li>
-          <div class="project-row is-planned">
+          <a class="project-row" href="/pages/leduc-holdem">
             <span class="pr-n">02</span>
             <span class="pr-main">
               <span class="pr-title">Leduc Hold'em</span>
-              <span class="pr-desc">Next game once all four planned CFR stages are verified on Kuhn poker.</span>
+              <span class="pr-desc">Two betting rounds and a public card, so all 288 information sets shown at once. The same four algorithms, checked against the published equilibrium value.</span>
             </span>
-            <span class="pr-cat">Planned</span>
-          </div>
+            <span class="pr-cat">CFR</span>
+          </a>
         </li>
       </ul>
     </main>
@@ -899,20 +1193,20 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {{
     document.querySelectorAll("[data-algo-panel]").forEach((el) => {{
       el.hidden = el.dataset.algoPanel !== algo;
     }});
-    const state = await postJSON("/api/select-algorithm", {{algorithm: algo}});
+    const state = await postJSON("/api/kuhn/select-algorithm", {{algorithm: algo}});
     resetPlayArea();
     renderChipTally(state.runningTotal);
   }});
 }});
 
 document.getElementById("deal").addEventListener("click", async () => {{
-  render(await postJSON("/api/new-hand"));
+  render(await postJSON("/api/kuhn/new-hand"));
 }});
 document.getElementById("act-p").addEventListener("click", async () => {{
-  render(await postJSON("/api/act", {{action: "p"}}));
+  render(await postJSON("/api/kuhn/act", {{action: "p"}}));
 }});
 document.getElementById("act-b").addEventListener("click", async () => {{
-  render(await postJSON("/api/act", {{action: "b"}}));
+  render(await postJSON("/api/kuhn/act", {{action: "b"}}));
 }});
 </script>
 </body>
@@ -920,7 +1214,401 @@ document.getElementById("act-b").addEventListener("click", async () => {{
 """
 
 
-def make_handler(session, pages):
+
+LEDUC_PAGE_TEMPLATE = """<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leduc Hold'em &middot; CFR</title>
+<link rel="stylesheet" href="/styles/tokens.css">
+<link rel="stylesheet" href="/styles/system.css">
+<link rel="stylesheet" href="/styles/components.css">
+<link rel="stylesheet" href="/styles/leduc.css">
+</head>
+<body class="ui leduc-page">
+  <div class="container">
+    <a class="back-link" href="/">&larr; All explainers</a>
+    <header class="page-head">
+      <div class="eyebrow">// Leduc Hold'em</div>
+      <h1>Every information set at once</h1>
+      <p class="lede">Leduc hold'em is poker cut down until it can be solved exactly and no further. Six
+      cards, two betting rounds, one card face up in the middle. That leaves 288 information sets, against
+      Kuhn poker's 12: too many to label one at a time, few enough to draw all of them. Below is the whole
+      strategy each algorithm learned, one cell per information set, after {iterations} iterations.</p>
+    </header>
+
+    <main>
+    <section>
+      <h2>The game</h2>
+      <p>Heads-up limit hold'em has 3.19 &times; 10<sup>14</sup> points where a player has to decide
+      something, and the no-limit game is far larger again, so research on solving poker needs something
+      smaller to be right about first. Kuhn poker, one card each and one round of betting, has 12 of them:
+      small enough to check by hand, but too small to have much poker in it, with no board, no second
+      round, and nothing to draw to. Leduc adds the two things that make hold'em hold'em, a community card
+      and a second betting round, and stops there. Southey and colleagues introduced it in 2005 for exactly
+      that purpose, and it has been a standard test game since.</p>
+
+      <div class="rules-layout">
+        <ol class="hand-sequence">
+          <li>
+            <span class="step-label">Ante</span>
+            <span class="step-body">Both players put in 1. The pot starts at 2.</span>
+          </li>
+          <li>
+            <span class="step-label">Deal</span>
+            <span class="step-body">One private card each, from a six-card deck: two each of J, Q and K.
+            You see yours, not theirs.</span>
+          </li>
+          <li>
+            <span class="step-label">Round one</span>
+            <span class="step-body">Check or bet 2. Facing a bet you may fold, call, or raise to 4. One
+            raise, then the betting is capped.</span>
+          </li>
+          <li>
+            <span class="step-label">The board</span>
+            <span class="step-body">One card turned face up, from the four still in the deck. Both players
+            see it.</span>
+          </li>
+          <li>
+            <span class="step-label">Round two</span>
+            <span class="step-body">The same again at 4 a bet instead of 2.</span>
+          </li>
+          <li>
+            <span class="step-label">Showdown</span>
+            <span class="step-body">A private card matching the board's rank makes a pair and wins. With no
+            pair, the higher card wins. Same rank splits, which happens: there are two of each.</span>
+          </li>
+        </ol>
+
+        <table class="data-table facts-table">
+          <tbody>
+            <tr><td>Deck</td><td class="num">6 cards, J Q K &times; 2</td></tr>
+            <tr><td>Ante</td><td class="num">1 each</td></tr>
+            <tr><td>Bet size</td><td class="num">2, then 4</td></tr>
+            <tr><td>Raises</td><td class="num">1 per round</td></tr>
+            <tr><td>Biggest pot</td><td class="num">26</td></tr>
+            <tr><td>Deals</td><td class="num">120</td></tr>
+            <tr><td>Information sets</td><td class="num">288</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>Only one player can ever hold the pair, since the board takes one of the two cards of its rank and
+      leaves a single one to be dealt. So a pair is the nuts: it cannot lose, and folding it is never right.
+      That is a rule worth remembering when reading the grids below, where those hands are ringed.</p>
+
+      <div class="callout">
+        <div class="callout-label">One rule the source paper leaves out</div>
+        <div class="callout-body">Southey et al. give the deck, the rounds, the bet sizes and the raise cap,
+        but never say what beats what at showdown; the word "pair" does not appear in the paper. The rule
+        used here is the one everyone else uses, and the evidence for it is indirect but strong: with it,
+        the trained strategies land on the published equilibrium value, and without it they do not.</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>How to read a cell</h2>
+      <div class="notation-key">
+        <span><code>f</code> fold &middot; <code>c</code> check or call &middot; <code>r</code> bet or raise</span>
+        <span><code>/</code> the board card is turned over</span>
+      </div>
+      <p>Every cell is one information set: everything a player knows when it is their turn, which is their
+      own private card, the public card if it has been revealed, and the betting so far. The bar shows how
+      often the trained strategy takes each legal action there. Nothing is aggregated, averaged, or hidden
+      behind a control.</p>
+      <div class="action-legend">
+        <span class="legend-item"><span class="swatch fold"></span>Fold</span>
+        <span class="legend-item"><span class="swatch call"></span>Check or call</span>
+        <span class="legend-item"><span class="swatch raise"></span>Bet or raise</span>
+        <span class="legend-item legend-note">Column headings give the betting, who acts, and what is legal there.</span>
+      </div>
+    </section>
+
+    <section>
+      <h2>Trained strategy</h2>
+      <div class="algo-tabs" role="tablist">
+        <button class="tab-btn is-active" type="button" data-algo="vanilla">CFR</button>
+        <button class="tab-btn" type="button" data-algo="cfr_plus">CFR+</button>
+        <button class="tab-btn" type="button" data-algo="predictive">Predictive RM+</button>
+        <button class="tab-btn" type="button" data-algo="mccfr">MCCFR</button>
+      </div>
+
+      <div data-algo-panel="vanilla">{vanilla_plates}</div>
+      <div data-algo-panel="cfr_plus" hidden>{cfr_plus_plates}</div>
+      <div data-algo-panel="predictive" hidden>{predictive_plates}</div>
+      <div data-algo-panel="mccfr" hidden>{mccfr_plates}</div>
+    </section>
+
+    <section>
+      <h2>Play a hand</h2>
+      <p>Against the algorithm selected above. Seats alternate every hand, so you act first in half of
+      them. Both players ante 1; a bet costs 2 in round one and 4 in round two, and each round allows a
+      bet and one raise.</p>
+
+      <div class="play-algo-switch">
+        <span class="play-algo-switch-label">Opponent</span>
+        <div class="algo-tabs algo-tabs-compact" role="tablist">
+          <button class="tab-btn is-active" type="button" data-algo="vanilla">CFR</button>
+          <button class="tab-btn" type="button" data-algo="cfr_plus">CFR+</button>
+          <button class="tab-btn" type="button" data-algo="predictive">Predictive RM+</button>
+          <button class="tab-btn" type="button" data-algo="mccfr">MCCFR</button>
+        </div>
+      </div>
+
+      <div class="play-area">
+        <div class="seats">
+          <div class="seat">
+            <span class="seat-label">Bot</span>
+            <span class="card is-hidden" id="bot-card">?</span>
+          </div>
+          <div class="seat board">
+            <span class="seat-label">Board</span>
+            <span class="card is-hidden" id="board-card">?</span>
+          </div>
+          <div class="seat">
+            <span class="seat-label">You</span>
+            <span class="card is-hidden" id="human-card">?</span>
+          </div>
+        </div>
+
+        <div class="pot-row">
+          <span class="pot-item"><span class="pot-label">Pot</span><span class="pot-value" id="pot">0</span></span>
+          <span class="pot-item"><span class="pot-label">You put in</span><span class="pot-value" id="you-put-in">0</span></span>
+          <span class="pot-item" id="to-call-item" hidden><span class="pot-label">To call</span><span class="pot-value" id="to-call">0</span></span>
+        </div>
+
+        <ol class="hand-log" id="log"><li class="log-empty">Deal a hand to start.</li></ol>
+
+        <div class="controls">
+          <button class="btn" type="button" id="deal">Deal</button>
+          <span class="control-spacer"></span>
+          <button class="act-btn act-f" type="button" id="act-f" disabled>Fold</button>
+          <button class="act-btn act-c" type="button" id="act-c" disabled>Check</button>
+          <button class="act-btn act-r" type="button" id="act-r" disabled>Bet 2</button>
+        </div>
+
+        <div class="result-row">
+          <span class="result" id="result"></span>
+          <span class="chip-total" id="chip-total"><span class="chip-total-label">Running total</span>0</span>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Checked against the published value</h2>
+      <p class="anchor-line">Leduc has no closed-form equilibrium the way Kuhn does, so four algorithms
+      agreeing is most of the evidence here. Agreement alone would not be enough, since all four share one
+      game module and would agree just as happily on a game with a wrong rule in it. The value below is
+      external: {published_value}, the first player's expected winnings under any exact Nash equilibrium,
+      solved by linear programming and published by Lanctot et al. in 2017.</p>
+      <table class="data-table verify-table">
+        <thead>
+          <tr><th>Algorithm</th><th>Game value</th><th>Off by</th><th>Exploitability</th><th>Nodes / iteration</th></tr>
+        </thead>
+        <tbody>{verification_rows}</tbody>
+      </table>
+      <p>Each gap is smaller than that strategy's own exploitability allows, which is the bound the
+      arithmetic guarantees: the equilibrium value and the value of a strategy pair both sit between that
+      pair's two best-response values.</p>
+    </section>
+
+    <section>
+      <h2>Convergence, per node touched</h2>
+      <p>The Kuhn page plots exploitability against iterations. That comparison is misleading here. MCCFR
+      samples the opponent's actions instead of walking all of them, so it does roughly 36 nodes of work per
+      iteration where the other three do 85, and counting iterations hides exactly the difference worth
+      seeing. This plots the same exploitability against the work actually done. Each point averages
+      {seeds} seeds.</p>
+      <div class="chart-panel">
+        {convergence_chart}
+        <div class="chart-legend">
+          <span class="legend-item"><span class="swatch" style="background: {vanilla_color};"></span>CFR</span>
+          <span class="legend-item"><span class="swatch" style="background: {cfr_plus_color};"></span>CFR+</span>
+          <span class="legend-item"><span class="swatch" style="background: {predictive_color};"></span>Predictive RM+</span>
+          <span class="legend-item"><span class="swatch" style="background: {mccfr_color};"></span>MCCFR</span>
+        </div>
+      </div>
+      <div class="callout" style="--co: {mccfr_color}; --co-label: {mccfr_color};">
+        <div class="callout-label">Why MCCFR is here and not on the Kuhn page</div>
+        <div class="callout-body">On Kuhn poker, external sampling touched more nodes per iteration than
+        the full-traversal algorithms, not fewer, so it had no advantage to show and was taken off that
+        page. Leduc's tree is large enough for the sampling to pay, which is what this chart was built to
+        check. One cost comes with it: sampling can leave an information set unvisited when the strategy
+        has learned to avoid the action leading to it, so an MCCFR cell may be showing uniform play rather
+        than a trained decision.</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>What changes from Kuhn</h2>
+      <p>Kuhn poker is one betting round with one card each. Leduc adds a second round and a public card,
+      and that is enough to break two things the Kuhn implementation could take for granted.</p>
+      <h3>The players stop alternating</h3>
+      <p>Whoever calls to close round one also acts first in round two, so the same player can face two
+      decisions in a row. The Kuhn code negated the utility on every step back up the tree, which quietly
+      assumes strict alternation. Here every recursion reports utility to the first player, and each
+      decision applies its own sign.</p>
+      <h3>Actions stop being always legal</h3>
+      <p>Both of Kuhn's actions are legal everywhere. In Leduc you cannot fold with no bet in front of you,
+      and you cannot raise once the round is capped, so the column headings above vary between two and three
+      actions. Each information set's regret is sized to the actions legal there, which is sound because the
+      betting is part of the information set: the legal actions cannot change between visits to it.</p>
+      <h3>The public card splits the beliefs</h3>
+      <p>Measuring exploitability means letting one player respond as well as possible while tracking what
+      they could know. In round one the public card is dealt but not shown, so the responder has to pick one
+      action against every possibility at once. In round two they can see it and decide per card. Both fall
+      out of grouping beliefs by the responder's own information set before choosing.</p>
+    </section>
+
+    <section>
+      <h2>Sources</h2>
+      <ul class="refs">
+        <li>
+          <span class="ref-title">Heads-up Limit Hold'em Poker is Solved &mdash; Bowling, Burch, Johanson, Tammelin, 2015</span>
+          <span class="ref-meta">Source of the game sizes quoted above: 3.19 &times; 10<sup>14</sup>
+          decision points for heads-up limit hold'em, against 12 information sets for Kuhn poker.</span>
+        </li>
+        <li>
+          <span class="ref-title">Bayes' Bluff: Opponent Modelling in Poker &mdash; Southey, Bowling, Larson, Piccione, Burch, Billings, Rayner, 2005</span>
+          <span class="ref-meta">Where Leduc hold'em is introduced. The rules implemented here match its
+          description on every point it states; it does not say what beats what at showdown, and the rule
+          used here, that a private card pairing the board beats any unpaired holding, is supported
+          indirectly by the game value coming out right.</span>
+        </li>
+        <li>
+          <span class="ref-title">A Unified Game-Theoretic Approach to Multiagent Reinforcement Learning &mdash; Lanctot et al., 2017</span>
+          <span class="ref-meta">Source of the published equilibrium value used above, solved by
+          sequence-form linear programming.</span>
+        </li>
+        <li>
+          <span class="ref-title">Variance Reduction in Monte Carlo CFR using Baselines &mdash; Schmid, Burch, Lanctot, Moravcik, Kadlec, Bowling, 2018</span>
+          <span class="ref-meta">States Leduc's raise cap more precisely than the original does: at most two
+          bet or raise actions per round.</span>
+        </li>
+      </ul>
+    </section>
+    </main>
+
+    <footer class="site-footer">
+      <span class="credit">Trained fresh at startup. Numbers move between runs; the shapes do not.</span>
+    </footer>
+  </div>
+
+<script>
+async function postJSON(url, body) {{
+  const res = await fetch(url, {{
+    method: "POST",
+    headers: {{"Content-Type": "application/json"}},
+    body: JSON.stringify(body || {{}}),
+  }});
+  return res.json();
+}}
+
+const ACT = {{f: "act-f", c: "act-c", r: "act-r"}};
+
+function showCard(id, rank) {{
+  const el = document.getElementById(id);
+  el.textContent = rank === null || rank === undefined ? "?" : rank;
+  el.classList.toggle("is-hidden", rank === null || rank === undefined);
+}}
+
+function render(state) {{
+  showCard("human-card", state.humanCard);
+  showCard("board-card", state.boardCard);
+  showCard("bot-card", state.terminal ? state.botCard : null);
+
+  document.getElementById("pot").textContent = state.pot;
+  document.getElementById("you-put-in").textContent = state.youPutIn;
+  document.getElementById("to-call-item").hidden = !state.toCall;
+  document.getElementById("to-call").textContent = state.toCall;
+
+  const log = document.getElementById("log");
+  log.replaceChildren(...state.log.map((line) => {{
+    const li = document.createElement("li");
+    li.textContent = line;
+    return li;
+  }}));
+  if (!state.log.length) {{
+    const li = document.createElement("li");
+    li.className = "log-empty";
+    li.textContent = "Waiting for the first action.";
+    log.replaceChildren(li);
+  }}
+
+  const legal = new Set(state.legalActions);
+  for (const [action, id] of Object.entries(ACT)) {{
+    const btn = document.getElementById(id);
+    btn.disabled = state.terminal || !legal.has(action);
+  }}
+  document.getElementById("act-c").textContent = state.toCall ? `Call ${{state.toCall}}` : "Check";
+  document.getElementById("act-r").textContent = state.toCall
+    ? `Raise to ${{state.raiseTo}}`
+    : `Bet ${{state.raiseTo}}`;
+
+  const result = document.getElementById("result");
+  if (state.terminal) {{
+    const won = state.humanPayoff;
+    result.className = `result ${{won > 0 ? "up" : won < 0 ? "down" : ""}}`;
+    result.textContent = won > 0 ? `You win ${{won}}` : won < 0 ? `You lose ${{-won}}` : "Split";
+  }} else {{
+    result.className = "result";
+    result.textContent = "";
+  }}
+
+  renderChipTally(state.runningTotal);
+}}
+
+function renderChipTally(total) {{
+  const el = document.getElementById("chip-total");
+  el.className = `chip-total ${{total > 0 ? "up" : total < 0 ? "down" : ""}}`;
+  const label = document.createElement("span");
+  label.className = "chip-total-label";
+  label.textContent = "Running total";
+  el.replaceChildren(label, document.createTextNode(total > 0 ? `+${{total}}` : `${{total}}`));
+}}
+
+function resetPlayArea() {{
+  ["human-card", "board-card", "bot-card"].forEach((id) => showCard(id, null));
+  document.getElementById("pot").textContent = "0";
+  document.getElementById("you-put-in").textContent = "0";
+  document.getElementById("to-call-item").hidden = true;
+  const li = document.createElement("li");
+  li.className = "log-empty";
+  li.textContent = "Deal a hand to start.";
+  document.getElementById("log").replaceChildren(li);
+  document.getElementById("result").textContent = "";
+  Object.values(ACT).forEach((id) => {{ document.getElementById(id).disabled = true; }});
+}}
+
+document.querySelectorAll(".tab-btn").forEach((btn) => {{
+  btn.addEventListener("click", async () => {{
+    const algo = btn.dataset.algo;
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.algo === algo));
+    document.querySelectorAll("[data-algo-panel]").forEach((el) => {{
+      el.hidden = el.dataset.algoPanel !== algo;
+    }});
+    const state = await postJSON("/api/leduc/select-algorithm", {{algorithm: algo}});
+    resetPlayArea();
+    renderChipTally(state.runningTotal);
+  }});
+}});
+
+document.getElementById("deal").addEventListener("click", async () => {{
+  render(await postJSON("/api/leduc/new-hand"));
+}});
+for (const [action, id] of Object.entries(ACT)) {{
+  document.getElementById(id).addEventListener("click", async () => {{
+    render(await postJSON("/api/leduc/act", {{action}}));
+  }});
+}}
+</script>
+</body>
+</html>
+"""
+
+
+def make_handler(sessions, pages):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
             pass
@@ -958,13 +1646,20 @@ def make_handler(session, pages):
             length = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(length) if length else b""
 
+            # /api/<game>/<action>, one session per game.
+            parts = self.path.strip("/").split("/")
+            if len(parts) != 3 or parts[0] != "api" or parts[1] not in sessions:
+                self._send_json({"error": "not found"}, status=404)
+                return
+            session = sessions[parts[1]]
+
             try:
-                if self.path == "/api/new-hand":
+                if parts[2] == "new-hand":
                     self._send_json(session.new_hand())
-                elif self.path == "/api/act":
+                elif parts[2] == "act":
                     action = json.loads(raw)["action"]
                     self._send_json(session.act(action))
-                elif self.path == "/api/select-algorithm":
+                elif parts[2] == "select-algorithm":
                     algorithm = json.loads(raw)["algorithm"]
                     session.set_algorithm(algorithm)
                     self._send_json({
@@ -979,21 +1674,76 @@ def make_handler(session, pages):
     return Handler
 
 
+
+LEDUC_TRAINERS = {
+    "vanilla": train_vanilla,
+    "cfr_plus": train_cfr_plus,
+    "predictive": train_predictive,
+    "mccfr": train_mccfr,
+}
+
+
+def build_leduc_page():
+    trained = {}
+    for algo in LEDUC_ALGORITHMS:
+        print(f"Training {ALGO_LABELS[algo]} on Leduc hold'em ({LEDUC_TRAINING_ITERATIONS} iterations)...")
+        counter = [0]
+        _, strategy = LEDUC_TRAINERS[algo](
+            leduc, LEDUC_TRAINING_ITERATIONS, rng=random.Random(), node_counter=counter
+        )
+        trained[algo] = {
+            "strategy": strategy,
+            "nodes_per_iteration": counter[0] / LEDUC_TRAINING_ITERATIONS,
+        }
+
+    print("Computing Leduc convergence curves (exploitability vs. nodes touched)...")
+    series_by_algo = {
+        algo: compute_node_series(leduc, LEDUC_TRAINERS[algo], LEDUC_CHECKPOINTS, LEDUC_SEEDS)
+        for algo in LEDUC_ALGORITHMS
+    }
+
+    plates = {
+        algo: render_leduc_plates(trained[algo]["strategy"]) for algo in LEDUC_ALGORITHMS
+    }
+
+    page = LEDUC_PAGE_TEMPLATE.format(
+        iterations=_format_count(LEDUC_TRAINING_ITERATIONS),
+        seeds=len(LEDUC_SEEDS),
+        published_value=f"{LEDUC_PUBLISHED_VALUE:.6f}",
+        verification_rows=render_verification_rows(trained),
+        vanilla_plates=plates["vanilla"],
+        cfr_plus_plates=plates["cfr_plus"],
+        predictive_plates=plates["predictive"],
+        mccfr_plates=plates["mccfr"],
+        vanilla_color=ALGO_COLORS["vanilla"],
+        cfr_plus_color=ALGO_COLORS["cfr_plus"],
+        predictive_color=ALGO_COLORS["predictive"],
+        mccfr_color=ALGO_COLORS["mccfr"],
+        convergence_chart=render_convergence_chart(
+            series_by_algo,
+            x_axis_title="Nodes touched (log scale)",
+            aria_label="Exploitability versus nodes touched for CFR, CFR+, predictive RM+ and MCCFR on Leduc hold'em",
+            x_unit_label="nodes",
+        ),
+    )
+    return page, {algo: trained[algo]["strategy"] for algo in LEDUC_ALGORITHMS}
+
+
 def main():
     print(f"Training vanilla CFR on Kuhn poker ({TRAINING_ITERATIONS} iterations)...")
-    vanilla_value, vanilla_strategy = train_vanilla(TRAINING_ITERATIONS, rng=random.Random())
+    vanilla_value, vanilla_strategy = train_vanilla(kuhn, TRAINING_ITERATIONS, rng=random.Random())
 
     print(f"Training CFR+ on Kuhn poker ({TRAINING_ITERATIONS} iterations)...")
-    cfr_plus_value, cfr_plus_strategy = train_cfr_plus(TRAINING_ITERATIONS, rng=random.Random())
+    cfr_plus_value, cfr_plus_strategy = train_cfr_plus(kuhn, TRAINING_ITERATIONS, rng=random.Random())
 
     print(f"Training predictive RM+ on Kuhn poker ({TRAINING_ITERATIONS} iterations)...")
-    predictive_value, predictive_strategy = train_predictive(TRAINING_ITERATIONS, rng=random.Random())
+    predictive_value, predictive_strategy = train_predictive(kuhn, TRAINING_ITERATIONS, rng=random.Random())
 
     print("Computing convergence curves (exploitability vs. iterations, averaged across seeds)...")
     series_by_algo = {
-        "vanilla": compute_convergence_series(train_vanilla, CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
-        "cfr_plus": compute_convergence_series(train_cfr_plus, CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
-        "predictive": compute_convergence_series(train_predictive, CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
+        "vanilla": compute_convergence_series(kuhn, train_vanilla, CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
+        "cfr_plus": compute_convergence_series(kuhn, train_cfr_plus, CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
+        "predictive": compute_convergence_series(kuhn, train_predictive, CONVERGENCE_CHECKPOINTS, CONVERGENCE_SEEDS),
     }
 
     kuhn_page_html = KUHN_PAGE_TEMPLATE.format(
@@ -1023,9 +1773,12 @@ def main():
             x_unit_label="iterations",
         ),
     )
+    leduc_page_html, leduc_strategies = build_leduc_page()
+
     pages = {
         "/": HOME_PAGE_HTML,
         "/pages/kuhn-poker": kuhn_page_html,
+        "/pages/leduc-holdem": leduc_page_html,
     }
     algorithms = {
         "vanilla": vanilla_strategy,
@@ -1033,9 +1786,12 @@ def main():
         "predictive": predictive_strategy,
         "equilibrium": EQUILIBRIUM_STRATEGY,
     }
-    session = KuhnSession(algorithms, random.Random())
+    sessions = {
+        "kuhn": KuhnSession(algorithms, random.Random()),
+        "leduc": LeducSession(leduc_strategies, random.Random()),
+    }
 
-    server = ThreadingHTTPServer(("localhost", PORT), make_handler(session, pages))
+    server = ThreadingHTTPServer(("localhost", PORT), make_handler(sessions, pages))
     print(f"Serving on http://localhost:{PORT}")
     server.serve_forever()
 

@@ -210,3 +210,90 @@ full training-loop pseudocode + Kuhn poker worked example) is now fully
 grounded in fetched, verified sources — nothing outstanding blocks starting
 that file.
 
+
+## 2026-08-23 — Leduc hold'em: the primary source, and the published equilibrium value
+
+Topic: the source for the rules variant `solver/games/leduc.py` implements,
+and any published game value to check the implementation against. This is
+the next action the scaffold entry from earlier today left open, where it
+recorded that the rules had come from the approved design spec rather than
+a source verified in session, and that no published Leduc value had been
+consulted.
+
+**Covered this run.** Three papers fetched and read, not searched and
+summarized. Southey et al. 2005 is where Leduc hold'em is introduced, and
+its rules paragraph matches `leduc.py` on every point it states: two suits
+of three cards, two rounds, one private card each, one board card, a
+two-bet maximum, raise amounts of 2 and 4, and 1 in the pot from each
+player at the start. Its definition of an information set, "the actions
+taken by all players so far, the public cards revealed so far, and the
+player's own private cards", is what `info_set()` builds.
+
+Two later papers restate the rules independently, and one of them more
+precisely than the original: Schmid et al. 2018 writes the raise cap as "at
+most two bet or raise actions per round", which is what `_legal_in_round()`
+enforces and what the original's "two-bet maximum" leaves slightly open.
+Waugh et al.'s f-regression CFR paper (arXiv 1912.02967) was fetched as a
+third corroboration and agrees, but is peripheral to this project and was
+not indexed.
+
+**The gap this run closes.** Lanctot et al. 2017 states the exact value:
+"The value (i.e., expected winnings for first player under any exact Nash
+equilibrium) of two-player Leduc is -0.085606424078", computed by
+sequence-form linear programming. That is an external anchor, and it is now
+asserted in `test/test_leduc_solver.py`. The bound it is asserted against
+needs no tolerance: the equilibrium value and the value of any strategy
+pair both lie between that pair's two best-response values, so the gap
+between them cannot exceed NashConv.
+
+This matters because four algorithms agreeing proves less than it appears
+to. They share a game module, so four implementations resting on one wrong
+rule would agree with each other perfectly. Confirmed by mutation: deleting
+the showdown pairing rule, which is precisely the rule Southey et al. never
+states, fails both anchor tests including the tolerance-free one, while the
+agreement tests alone would have passed it.
+
+The anchor is not all-seeing. Setting the round-two bet to 2 instead of 4
+produces a value of -0.078, which is within 0.008 of the published number
+and inside the NashConv bound, so the anchor sits through it. A dominated-
+action test caught that one instead. Worth knowing which check is load
+bearing for which kind of error.
+
+**A units correction, recorded before it causes a mistake.** Lanctot et al.
+define NashConv as the sum over players of each player's gain from
+deviating. `solver/cfr/exploitability.py` averages the two rather than
+adding them, so it returns half of NashConv. Any comparison against a
+published exploitability figure needs that factor of 2, and figures given
+in mbb/g need a further conversion this project has not defined.
+
+**Measured against the anchor.** At 20k iterations all four algorithms land
+0.004 to 0.012 from the published value. At 200k, two vanilla seeds give
+-0.0891 and -0.0884 against exploitability 0.021 and 0.018, so gaps of
+0.0035 and 0.0028, both well inside what their exploitability permits.
+
+**Papers added this run:**
+
+- Southey, Bowling, Larson, Piccione, Burch, Billings, Rayner 2005,
+  "Bayes' Bluff: Opponent Modelling in Poker" — verified, PDF downloaded.
+- Lanctot, Zambaldi, Gruslys, Lazaridou, Tuyls, Perolat, Silver, Graepel
+  2017, "A Unified Game-Theoretic Approach to Multiagent Reinforcement
+  Learning" — verified, PDF downloaded.
+- Schmid, Burch, Lanctot, Moravcik, Kadlec, Bowling 2018, "Variance
+  Reduction in Monte Carlo Counterfactual Regret Minimization (VR-MCCFR)
+  for Extensive Form Games using Baselines" — verified, PDF downloaded.
+
+**Next action:** the showdown rule is still unverified against any source.
+All three papers describe Leduc's betting structure and none says what
+beats what at showdown; the word "pair" appears in none of them. The rule
+`leduc.py` implements is now supported by the equilibrium value agreeing,
+which is indirect evidence and strong, but a source stating the rule
+outright would be better. Southey et al.'s own reference for the game's
+specification, or the ualberta Poker Research Group's Leduc description, is
+the place to look. The DCFR and LCFR indexing gap, open since 2026-07-07,
+was not addressed this run and stays open.
+
+**Stall check:** the last three entries across all logs are 2026-08-02
+(concepts, Kuhn equilibrium derivation), 2026-08-02 (concepts, correction
+to it) and 2026-08-23 (scaffold, the Leduc stage). The most recent is a
+scaffold entry carrying a decision all the way to working code, so this is
+not a stall.
